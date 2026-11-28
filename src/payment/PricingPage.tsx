@@ -1,7 +1,11 @@
 import { useDarkSurface } from "../client/design";
 import { MarketingFooter } from "../landing-page/components/marketing/MarketingFooter";
-import { StudioSubscriptionPanel } from "../video-studio/hf/components/studio/subscription-panel";
+import {
+  StudioSubscriptionPanel,
+  getVisiblePricingOffers,
+} from "../video-studio/hf/components/studio/subscription-panel";
 import { PaymentPlanId, prettyPaymentPlanName } from "./plans";
+import { buildPricingOfferCatalog } from "./pricingSchema";
 
 interface PaymentPlanCard {
   name: string;
@@ -53,9 +57,13 @@ export const paymentPlanCards: Partial<Record<PaymentPlanId, PaymentPlanCard>> =
 
 export function PricingPage() {
   useDarkSurface();
+  const offers = getVisiblePricingOffers();
 
   return (
     <div className="min-h-dvh bg-fy-ink text-fy-text antialiased">
+      <script type="application/ld+json">
+        {JSON.stringify(buildPricingOfferCatalog(offers))}
+      </script>
       <div className="relative">
         <div
           aria-hidden="true"

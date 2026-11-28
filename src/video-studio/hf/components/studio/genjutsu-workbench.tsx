@@ -69,6 +69,7 @@ import { cn } from "../../lib/utils"
 import { ModelSelectorModal } from "../../../components/ModelSelectorModal"
 import { FayaaWatermark } from "../../../components/FayaaWatermark"
 import { useWatermark } from "../../../lib/watermark-store"
+import { downloadMedia } from "../../lib/studio/download-media"
 import { MOTION_MODELS } from "../../../templates"
 import {
   estimateLongVideoPlan,
@@ -429,8 +430,18 @@ export function GenjutsuWorkbench({
     }
   }
   // Navigation & Mode states
-  const [sidebarTab, setSidebarTab] = useState<TopSidebarTab>("create-video")
-  const [mode, setMode] = useState<GenjutsuMode>("motion-transfer")
+  // Navigation & mode honor ?tab=edit-video|motion-control|create-video deep links
+  const [sidebarTab, setSidebarTab] = useState<TopSidebarTab>(() => {
+    if (typeof window === "undefined") return "create-video"
+    const tab = new URLSearchParams(window.location.search).get("tab")
+    if (tab === "edit-video" || tab === "motion-control") return tab
+    return "create-video"
+  })
+  const [mode, setMode] = useState<GenjutsuMode>(() => {
+    if (typeof window === "undefined") return "motion-transfer"
+    const tab = new URLSearchParams(window.location.search).get("tab")
+    return tab === "edit-video" ? "object-swap" : "motion-transfer"
+  })
   const [stageTab, setStageTab] = useState<StageTab>("motion-library")
   const [feedFilter, setFeedFilter] = useState<FeedFilter>("all")
 
@@ -2934,8 +2945,15 @@ export function GenjutsuWorkbench({
                                     : []),
                                   {
                                     id: "download",
-                                    label: "Download MP4",
+                                    label: watermarkEnabled
+                                      ? "Download MP4 (watermarked)"
+                                      : "Download MP4 (clean)",
                                     icon: Download,
+                                    onSelect: () => {
+                                      void downloadMedia(videoUrl, `fayaa-${run.id}.mp4`, {
+                                        watermark: watermarkEnabled,
+                                      })
+                                    },
                                   },
                                 ]
                                 : undefined
