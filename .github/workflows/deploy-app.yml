@@ -1,0 +1,43 @@
+name: Deploy app
+
+# Deploys the Wasp app (server "fayaa-studio-server" and client
+# "fayaa-studio-client") to Fly. Run it by hand from GitHub → Actions →
+# Deploy app → Run workflow. Uses the FLY_API_TOKEN repository secret.
+# The server applies any pending Prisma migrations when it starts.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: fly-app-deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.14.1"
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Install Wasp
+        run: npm install -g @wasp.sh/wasp-cli@0.26.0
+      - name: Install dependencies
+        run: wasp install
+      - name: Deploy server and client to Fly
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          REACT_APP_MARKETING_SITE_URL: ${{ vars.REACT_APP_MARKETING_SITE_URL }}
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then echo "FLY_API_TOKEN is not set."; exit 1; fi
+          # An empty optional var would fail URL validation, so drop it.
+          if [ -z "$REACT_APP_MARKETING_SITE_URL" ]; then unset REACT_APP_MARKETING_SITE_URL; fi
+          wasp deploy fly deploy
+      - name: Show the release
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl releases -a fayaa-studio-server | head -5
+          flyctl secrets list -a fayaa-studio-server | grep -i muapi || true
+          flyctl status -a fayaa-studio-server
