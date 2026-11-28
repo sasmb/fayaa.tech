@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { useAuth } from "wasp/client/auth";
+import { peekPostLoginRedirect } from "../postLoginRedirect";
 
 export function useRedirectIfLoggedIn(redirectTo = "/demo-app") {
   const { data: user } = useAuth();
@@ -8,7 +9,7 @@ export function useRedirectIfLoggedIn(redirectTo = "/demo-app") {
 
   useEffect(() => {
     if (user) {
-      navigate(redirectTo);
+      navigate(peekPostLoginRedirect() ?? redirectTo);
     }
   }, [user, navigate, redirectTo]);
 }

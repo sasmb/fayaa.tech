@@ -29,11 +29,25 @@ jobs:
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           REACT_APP_MARKETING_SITE_URL: ${{ vars.REACT_APP_MARKETING_SITE_URL }}
+          REACT_APP_MCP_URL: ${{ vars.REACT_APP_MCP_URL }}
         run: |
           if [ -z "$FLY_API_TOKEN" ]; then echo "FLY_API_TOKEN is not set."; exit 1; fi
           # An empty optional var would fail URL validation, so drop it.
           if [ -z "$REACT_APP_MARKETING_SITE_URL" ]; then unset REACT_APP_MARKETING_SITE_URL; fi
+          if [ -z "$REACT_APP_MCP_URL" ]; then unset REACT_APP_MCP_URL; fi
           wasp deploy fly deploy
+      - name: Serve the MCP server on mcp.fayaa.tech
+        # The MCP endpoint lives in the server app, so the public host is just a
+        # certificate on it (no extra machine). Needs a DNS record:
+        #   CNAME mcp -> fayaa-studio-server.fly.dev
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if flyctl certs show mcp.fayaa.tech -a fayaa-studio-server >/dev/null 2>&1; then
+            flyctl certs check mcp.fayaa.tech -a fayaa-studio-server || true
+          else
+            flyctl certs add mcp.fayaa.tech -a fayaa-studio-server || true
+          fi
       - name: Show the release
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

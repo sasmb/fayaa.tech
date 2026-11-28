@@ -247,7 +247,7 @@ const FAQ_ITEMS: FaqItem[] = [
   },
   {
     q: "Can I use Claude or an AI Agent with my credits?",
-    a: "FAYAA includes an autonomous Agent CLI workflow skill today, and a hosted MCP (Model Context Protocol) server for Claude Desktop and Cursor is coming soon.",
+    a: "Yes. Add the FAYAA MCP server (https://mcp.fayaa.tech/mcp) to Claude, ChatGPT, Cursor or any MCP client, sign in, and ask for a video. It spends the same credits as the studio. Setup steps are on the Connect page (/connect).",
   },
   {
     q: "How can I purchase extra credits?",
@@ -882,10 +882,7 @@ export function StudioSubscriptionPanel({
                         <Check className="size-2.5 stroke-[3]" />
                       </span>
                       <span className="font-medium text-zinc-400">
-                        Claude MCP &amp; Cursor Agent API{" "}
-                        <span className="ml-1 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-zinc-300 uppercase">
-                          Coming Soon
-                        </span>
+                        FAYAA MCP for Claude &amp; Cursor
                       </span>
                     </li>
                   </ul>
@@ -1067,10 +1064,7 @@ export function StudioSubscriptionPanel({
                         <Check className="size-2.5 stroke-[3]" />
                       </span>
                       <span className="font-medium text-zinc-400">
-                        Claude MCP, Cursor Agent &amp; API Access{" "}
-                        <span className="ml-1 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-zinc-300 uppercase">
-                          Coming Soon
-                        </span>
+                        FAYAA MCP for Claude &amp; Cursor, plus API keys
                       </span>
                     </li>
                     <li className="flex items-center gap-2.5">
@@ -1090,7 +1084,7 @@ export function StudioSubscriptionPanel({
           {/* Fine Print below Plan Cards */}
           <div className="mx-auto flex max-w-[760px] flex-col items-center gap-3 pt-1 text-center text-[11px] leading-relaxed text-zinc-500">
             <p>
-              FAYAA credits are valid across the Genjutsu Web Studio and Agent CLI workflows (hosted Claude MCP server coming soon). Prices exclude VAT and local taxes, calculated at checkout.{" "}
+              FAYAA credits are valid across the Genjutsu Web Studio and the FAYAA MCP server for Claude, ChatGPT and Cursor. Prices exclude VAT and local taxes, calculated at checkout.{" "}
               <a
                 href="#faq-section"
                 className="underline transition-colors hover:text-zinc-300"

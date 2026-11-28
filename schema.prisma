@@ -36,6 +36,8 @@ model User {
   videoTasks                VideoTask[]
   longVideoJobs             LongVideoJob[]
   payments                  Payment[]
+  mcpAuthorizationCodes     McpAuthorizationCode[]
+  mcpTokens                 McpToken[]
 }
 
 // One row per successful charge from the payment processor (currently Stripe
@@ -244,4 +246,65 @@ model SiteMedia {
   platform   String?
 
   @@index([slot, enabled, sortOrder])
+}
+
+// ---------------------------------------------------------------------------
+// FAYAA MCP server (src/mcp). Claude and other MCP clients register themselves
+// (OAuth dynamic client registration), the user approves them on
+// /connect/authorize, and each approval becomes an McpToken. API keys made on
+// /connect are McpTokens with kind "api_key" and no client. Only SHA-256
+// hashes of codes and tokens are stored.
+// ---------------------------------------------------------------------------
+
+model McpOAuthClient {
+  id           String                 @id @default(uuid()) // the OAuth client_id
+  createdAt    DateTime               @default(now())
+
+  name         String
+  redirectUris String[]
+  clientUri    String?
+  logoUri      String?
+
+  codes        McpAuthorizationCode[]
+  tokens       McpToken[]
+}
+
+model McpAuthorizationCode {
+  id            String         @id @default(uuid())
+  createdAt     DateTime       @default(now())
+
+  codeHash      String         @unique
+  client        McpOAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId      String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId        String
+  redirectUri   String
+  codeChallenge String
+  scope         String
+  resource      String?
+  expiresAt     DateTime
+  usedAt        DateTime?
+
+  @@index([userId])
+}
+
+model McpToken {
+  id               String          @id @default(uuid())
+  createdAt        DateTime        @default(now())
+
+  kind             String          @default("oauth") // "oauth" | "api_key"
+  label            String
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId           String
+  client           McpOAuthClient? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId         String?
+  scope            String
+  accessTokenHash  String          @unique
+  accessExpiresAt  DateTime?       // null for API keys, which last until revoked
+  refreshTokenHash String?         @unique
+  refreshExpiresAt DateTime?
+  lastUsedAt       DateTime?
+  revokedAt        DateTime?
+
+  @@index([userId])
 }

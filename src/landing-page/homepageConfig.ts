@@ -287,12 +287,12 @@ export const BENTO_TOOLS: BentoToolConfig[] = [
   {
     id: "mcp",
     title: "FAYAA MCP for Creators",
-    badge: "COMING SOON",
-    available: false,
-    description: "Generate motion transfers directly from Claude & Cursor",
+    badge: "LIVE",
+    available: true,
+    description: "Make videos from Claude, ChatGPT & Cursor with your FAYAA credits ›",
     iconKey: "wand2",
     gradient: "pink",
-    href: "#tools-bento",
+    href: "/connect",
   },
   {
     id: "influencer",

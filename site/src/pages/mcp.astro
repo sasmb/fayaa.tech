@@ -1,0 +1,110 @@
+---
+import Button from "../components/Button.astro";
+import Faq from "../components/Faq.astro";
+import SectionHeading from "../components/SectionHeading.astro";
+import { APP_URL } from "../config";
+import Base from "../layouts/Base.astro";
+import { breadcrumbs, faqPage } from "../lib/schema";
+
+const MCP_URL = (import.meta.env.PUBLIC_MCP_URL || "https://mcp.fayaa.tech/mcp").replace(/\/+$/, "");
+const connect = `${APP_URL}/connect`;
+
+const clients = [
+  {
+    name: "Claude (web, desktop, mobile)",
+    steps: [
+      "Open Settings → Connectors and choose Add custom connector.",
+      `Name it FAYAA and paste ${MCP_URL}`,
+      "Click Connect, sign in to FAYAA and press Allow.",
+    ],
+  },
+  {
+    name: "Claude Code",
+    code: `claude mcp add --transport http fayaa ${MCP_URL}`,
+    steps: ["Then run /mcp inside Claude Code and pick fayaa to sign in."],
+  },
+  {
+    name: "Cursor",
+    code: JSON.stringify({ mcpServers: { fayaa: { url: MCP_URL } } }, null, 2),
+    steps: ["Add this to ~/.cursor/mcp.json (or Settings → MCP), then click Connect when Cursor asks."],
+  },
+  {
+    name: "ChatGPT, VS Code and other MCP clients",
+    steps: [
+      "Add a remote MCP server (Streamable HTTP) with the URL above and choose OAuth sign-in.",
+      `For tools that only take a header, create an API key at ${connect} and send Authorization: Bearer <key>.`,
+    ],
+  },
+];
+
+const tools = [
+  ["fayaa_generate_video", "Start a Seedance 2.5 text-to-video (4 to 120 seconds) or a Genjutsu motion transfer."],
+  ["fayaa_get_video_status", "Progress, and the download link when the video is done."],
+  ["fayaa_estimate_cost", "The exact credit cost before anything is charged."],
+  ["fayaa_get_account", "Credit balance and plan."],
+  ["fayaa_list_videos", "Recent videos on the account."],
+  ["fayaa_list_models", "Models, limits and example prices."],
+  ["fayaa_cancel_video", "Stop a render and refund its credits."],
+];
+
+const faq = [
+  { q: "What is the FAYAA MCP server?", a: "It is a Model Context Protocol server that lets AI assistants like Claude, ChatGPT and Cursor make videos on your FAYAA account. You connect it once, then ask for a video in plain words." },
+  { q: "Does it cost extra?", a: "No. Videos cost the same credits as in the FAYAA studio, the assistant can check the price first, and failed or canceled videos are refunded automatically." },
+  { q: "Is it safe to connect?", a: "You sign in on FAYAA and approve the app yourself. The app never sees your password or payment details, and you can disconnect it any time on the Connect page." },
+  { q: "Which models can my assistant use?", a: "Seedance 2.5 for text to video, and Higgsfield Genjutsu (Light and Pro) for motion transfer from a source video and up to four reference images." },
+  { q: "Where do my videos go?", a: "The assistant gets a download link when a video is ready, and every video also shows up in your FAYAA studio." },
+];
+---
+
+<Base
+  title="FAYAA MCP: make AI videos from Claude, ChatGPT and Cursor"
+  description="Connect FAYAA to Claude, ChatGPT, Cursor or any MCP client and generate Seedance and Genjutsu videos with your own FAYAA credits."
+  path="/mcp"
+  schema={[faqPage(faq), breadcrumbs([{ name: "Home", path: "/" }, { name: "FAYAA MCP", path: "/mcp" }])]}
+>
+  <section class="relative overflow-hidden">
+    <div aria-hidden="true" class="pointer-events-none absolute -top-32 left-1/2 h-[420px] w-[900px] -translate-x-1/2 rounded-full bg-fy-accent/15 blur-[140px]"></div>
+    <div class="relative mx-auto max-w-4xl px-4 pb-10 pt-20 sm:px-6">
+      <p class="fy-eyebrow text-fy-accent-300">FAYAA MCP · Live</p>
+      <h1 class="fy-display mt-4 text-[clamp(2.5rem,6vw,4.5rem)]">Make videos <span class="fy-text-heat">from your AI assistant.</span></h1>
+      <p class="mt-6 max-w-2xl text-lg text-fy-muted">Add FAYAA to Claude, ChatGPT, Cursor or any MCP client. Ask for a video, see the credit cost, and get the finished file back in the chat.</p>
+      <div class="fy-card mt-8 p-5">
+        <p class="fy-eyebrow text-fy-subtle">Server URL</p>
+        <code class="mt-2 block break-all text-lg text-fy-text">{MCP_URL}</code>
+      </div>
+      <div class="mt-6 flex flex-wrap gap-3">
+        <Button href={connect} size="lg" event="MCP Connect Click">Set up and manage connections →</Button>
+      </div>
+    </div>
+  </section>
+
+  <section class="mx-auto w-full max-w-4xl px-4 py-12 sm:px-6" aria-labelledby="mcp-setup">
+    <SectionHeading eyebrow="Setup" title="Connect in a minute." description="Every client signs in to your FAYAA account with OAuth, so there is no key to paste." id="mcp-setup" />
+    <div class="mt-10 grid gap-4">
+      {clients.map((c) => (
+        <div class="fy-card p-6">
+          <h3 class="font-display text-lg font-bold">{c.name}</h3>
+          {c.code && <pre class="mt-3 overflow-x-auto rounded-xl border border-fy-line bg-fy-ink p-3 text-sm"><code>{c.code}</code></pre>}
+          <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-fy-muted">
+            {c.steps.map((s) => <li>{s}</li>)}
+          </ol>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section class="mx-auto w-full max-w-4xl px-4 py-12 sm:px-6" aria-labelledby="mcp-tools">
+    <SectionHeading eyebrow="Tools" title="What your assistant can do." description="Each tool runs as you, on your credits, through the same pipeline as the studio." id="mcp-tools" />
+    <ul class="mt-10 divide-y divide-fy-line border-y border-fy-line">
+      {tools.map(([name, desc]) => (
+        <li class="flex flex-col gap-1 py-4 sm:flex-row sm:gap-6">
+          <code class="shrink-0 text-sm text-fy-accent-300 sm:w-56">{name}</code>
+          <span class="text-sm text-fy-muted">{desc}</span>
+        </li>
+      ))}
+    </ul>
+    <p class="mt-6 text-sm text-fy-muted">Try: “Make a 10 second Seedance video of a neon city in the rain, 16:9, and tell me the cost first.”</p>
+  </section>
+
+  <Faq items={faq} />
+</Base>
