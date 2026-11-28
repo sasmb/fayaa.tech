@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import {
   ArrowUpRight,
@@ -90,7 +91,8 @@ export function ToolsBentoSection({
           const Icon = ICONS[tool.iconKey];
           return (
             <Reveal key={tool.id} delay={0.05 * (index + 1)}>
-              <div
+              <CardShell
+                tool={tool}
                 className={cn(
                   "group relative flex h-full min-h-[200px] flex-col justify-between overflow-hidden rounded-fy-xl border border-fy-line bg-fy-surface-1 p-6 transition-colors hover:border-fy-line-strong"
                 )}
@@ -112,11 +114,35 @@ export function ToolsBentoSection({
                   <h3 className="font-display text-xl font-bold tracking-tight text-fy-text">{tool.title}</h3>
                   <p className="text-sm text-fy-muted">{tool.description}</p>
                 </div>
-              </div>
+              </CardShell>
             </Reveal>
           );
         })}
       </div>
     </section>
+  );
+}
+
+/** Live tools link to their page; tools that are still coming are plain cards. */
+function CardShell({
+  tool,
+  className,
+  children,
+}: {
+  tool: BentoToolConfig;
+  className: string;
+  children: ReactNode;
+}) {
+  if (!tool.available || tool.href.startsWith("#")) {
+    return <div className={className}>{children}</div>;
+  }
+  return (
+    <Link
+      to={tool.href}
+      onClick={() => trackMarketingEvent("Tool Click", { tool: tool.id })}
+      className={className}
+    >
+      {children}
+    </Link>
   );
 }

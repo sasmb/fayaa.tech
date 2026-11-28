@@ -10,6 +10,7 @@ import {
 } from "./components/NavBar/constants";
 import { CookieConsentBanner } from "./components/cookie-consent/Banner";
 import { RouteMetadata } from "./RouteMetadata";
+import { PendingLoginRedirect } from "../auth/PendingLoginRedirect";
 
 /**
  * use this component to wrap all child components
@@ -60,6 +61,7 @@ export function App() {
   return (
     <>
       <RouteMetadata path={location.pathname} />
+      <PendingLoginRedirect />
       <div className="bg-background text-foreground min-h-screen">
         {isAdminDashboard ? (
           <Outlet />

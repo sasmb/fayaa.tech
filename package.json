@@ -14,6 +14,7 @@
     "@google-analytics/data": "4.1.0",
     "@hookform/resolvers": "^5.1.1",
     "@lemonsqueezy/lemonsqueezy.js": "^3.2.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@paddle/paddle-js": "^1.6.4",
     "@paddle/paddle-node-sdk": "^3.8.0",
     "@polar-sh/sdk": "^0.34.3",
@@ -65,5 +66,10 @@
     "typescript": "6.0.3",
     "vite": "^8.1.0",
     "vitest": "^4.1.9"
+  },
+  "overrides": {
+    "@polar-sh/sdk": {
+      "@modelcontextprotocol/sdk": "$@modelcontextprotocol/sdk"
+    }
   }
 }

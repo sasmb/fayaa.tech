@@ -13,6 +13,7 @@ import {
 
 import { LandingPage } from "../landing-page/LandingPage";
 import { useRedirectIfLoggedIn } from "./hooks/useRedirectIfLoggedIn";
+import { peekPostLoginRedirect } from "./postLoginRedirect";
 import { MediaThumb } from "../video-studio/hf/components/studio/media-thumb";
 import { studioClip } from "../video-studio/studioClips";
 
@@ -195,7 +196,7 @@ export function FayaaAuthModalPage({
     try {
       if (mode === "login") {
         await login({ email: email.trim(), password });
-        void navigate("/studio");
+        void navigate(peekPostLoginRedirect() ?? "/studio");
       } else {
         const cleanEmail = email.trim();
         await signup({
@@ -206,7 +207,7 @@ export function FayaaAuthModalPage({
         });
         try {
           await login({ email: cleanEmail, password });
-          void navigate("/studio");
+          void navigate(peekPostLoginRedirect() ?? "/studio");
         } catch {
           // If email verification is required before login
           setVerificationSent(true);
