@@ -1,3 +1,5 @@
+import { FREE_CREDITS } from "../config";
+
 /**
  * SEO landing pages, one per search intent. Each becomes /<slug> through
  * src/pages/[landing].astro. Add a page by adding an entry here; clip ids
@@ -14,6 +16,13 @@ export interface LandingPage {
   eyebrow: string;
   h1: string;
   intro: string;
+  /**
+   * The one question this page exists to answer, with a 40 to 60 word answer
+   * that stands on its own. Google pulls it into snippets and AI Overviews,
+   * and assistants like ChatGPT and Perplexity quote it. Lead with the
+   * definition, then say how FAYAA does it.
+   */
+  answer: { q: string; a: string };
   /** Prefilled studio prompt for the main CTA. */
   prompt: string;
   heroClipId: string;
@@ -34,6 +43,10 @@ export const LANDING_PAGES: LandingPage[] = [
     h1: "Join any dance trend with one photo.",
     intro:
       "Pick a trending dance or upload the clip you want to copy. Add a photo of yourself, your character or your mascot, and FAYAA recreates every step on the beat, with the same camera moves and timing that made the original take off.",
+    answer: {
+      q: "What is an AI dance video generator?",
+      a: "An AI dance video generator takes the moves from a dance video and applies them to a person in a photo, so you appear to perform the dance without filming yourself. FAYAA copies the steps, beat and camera angle of any trend from one clear photo and exports a vertical 9:16 MP4 ready for TikTok, Reels and Shorts.",
+    },
     prompt: "Put me in this trending dance, same moves, neon rooftop",
     heroClipId: "trend-dance",
     clipIds: ["trend-dance", "ember-dance", "snap-transition", "gym-spin"],
@@ -72,6 +85,10 @@ export const LANDING_PAGES: LandingPage[] = [
     h1: "Your product, in the shot that already went viral.",
     intro:
       "Upload a product photo and pick a clip that already performs. FAYAA swaps your sneaker, bottle, outfit or logo into the shot and keeps the hands, lighting and camera exactly as filmed, so you get a native-looking ad in seconds instead of a studio day.",
+    answer: {
+      q: "How do you make a product video ad with AI?",
+      a: "Upload a clean photo of your product and pick a short clip that already performs, such as an unboxing or a hand catch. FAYAA swaps your product into the shot and keeps the hands, lighting and camera from the original, so you get a native-looking vertical ad in seconds and can test many hooks without a shoot.",
+    },
     prompt: "Turn my product into a 3-second hook that stops the scroll",
     heroClipId: "sneaker-hook",
     clipIds: ["sneaker-hook", "perfume-spin", "sneaker-unbox", "burger-drop"],
@@ -110,6 +127,10 @@ export const LANDING_PAGES: LandingPage[] = [
     h1: "Same clip. Brand-new look.",
     intro:
       "Restyle footage you already have. Describe the look you want, from 90s anime to film noir to a neon city at night, and FAYAA repaints every frame while keeping the motion, framing and rhythm of the original.",
+    answer: {
+      q: "What is AI video style transfer?",
+      a: "AI video style transfer repaints every frame of an existing clip in a new look, like anime, film noir or a neon city, while keeping the original motion, framing and timing. With FAYAA you upload a phone clip, describe the style in plain words or add a reference image, and download the restyled video at up to 1080p.",
+    },
     prompt: "Make this street clip look like a movie trailer",
     heroClipId: "grwm-anime",
     clipIds: ["grwm-anime", "street-interview", "ember-rooftop", "night-market-pov"],
@@ -148,6 +169,10 @@ export const LANDING_PAGES: LandingPage[] = [
     h1: "Make the TikTok. Skip the editing.",
     intro:
       "FAYAA starts from formats that already go viral, like snap transitions, POV runs, street interviews and product hooks. Add yourself or your product, and get a vertical video that is ready to post, with no timeline, keyframes or editing skills needed.",
+    answer: {
+      q: "How do you make a TikTok with AI?",
+      a: "Start from a format that already goes viral, such as a snap transition, POV run or product hook, then add a photo of yourself or your product and a line describing your twist. FAYAA generates the finished vertical 9:16 video with no timeline or editing, ready to post to TikTok, Instagram Reels and YouTube Shorts.",
+    },
     prompt: "Snap transition from hoodie to an evening look on a neon street",
     heroClipId: "snap-transition",
     clipIds: ["snap-transition", "night-market-pov", "skate-dog", "cliff-freeze"],
@@ -172,20 +197,24 @@ export const LANDING_PAGES: LandingPage[] = [
       },
       {
         q: "Is it free to try?",
-        a: "Yes. New accounts start with free credits, so you can make your first video before choosing a plan.",
+        a: `Yes. New accounts start with ${FREE_CREDITS} free credits, so you can make your first video before choosing a plan.`,
       },
     ],
   },
   {
     slug: "ai-motion-transfer",
     nav: "AI motion transfer",
-    title: "AI Motion Transfer: Copy Any Movement Onto Anyone",
+    title: "AI Motion Transfer & Motion Control: Copy Any Movement",
     description:
       "Copy the motion from any video onto a new person, character or product. FAYAA Genjutsu keeps identity locked from the first frame to the last.",
-    eyebrow: "AI motion transfer",
+    eyebrow: "AI motion transfer and motion control",
     h1: "Copy any motion onto anyone.",
     intro:
       "Motion transfer takes the movement, camera and timing from one video and applies it to a different subject. FAYAA Genjutsu reads the source clip, then recreates it with the face, outfit or character you provide, and keeps that identity steady across every frame.",
+    answer: {
+      q: "What is AI motion transfer, or motion control?",
+      a: "AI motion transfer, also called motion control, copies the movement, camera and timing from one video onto a different person, character or product. FAYAA Genjutsu reads the source clip, then recreates it with up to four reference images of your subject and keeps the face, body and outfit consistent from the first frame to the last.",
+    },
     prompt: "Copy this motion onto @Image1 and keep the camera move",
     heroClipId: "ember-sprint",
     clipIds: ["ember-sprint", "gym-spin", "ember-skate", "trend-dance"],

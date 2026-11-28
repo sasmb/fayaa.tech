@@ -7,6 +7,13 @@ export const SITE_URL = trim(env.PUBLIC_SITE_URL || "https://fayaa.tech");
 export const APP_URL = trim(env.PUBLIC_APP_URL || "https://app.fayaa.tech");
 export const API_URL = trim(env.PUBLIC_API_URL || "https://fayaa-studio-server.fly.dev");
 export const PLAUSIBLE_DOMAIN = env.PUBLIC_PLAUSIBLE_DOMAIN || "";
+/** Google Analytics 4 measurement ID (G-XXXXXXX). Leave empty to ship no GA script. */
+export const GA_ID = (env.PUBLIC_GA_ID || "").trim();
+/** Google Search Console HTML-tag verification token, if you verify that way. */
+export const GOOGLE_SITE_VERIFICATION = (env.PUBLIC_GOOGLE_SITE_VERIFICATION || "").trim();
+
+/** Credits every new account starts with (schema.prisma: User.credits @default(30)). */
+export const FREE_CREDITS = 30;
 
 export const BRAND = {
   name: "FAYAA",
@@ -15,7 +22,14 @@ export const BRAND = {
     "FAYAA is an AI video studio that turns any clip or idea into scroll-stopping short-form video. Join trends, swap in your product, restyle footage and post to TikTok, Reels and Shorts in seconds.",
   ogImage: "/og-image.png",
   supportEmail: "sam@nepocommerce.com",
+  /**
+   * Official profiles (TikTok, Instagram, YouTube, X, LinkedIn, Product Hunt,
+   * Crunchbase...). Search engines and AI assistants use these to tie the
+   * FAYAA brand to one entity. Add every real profile URL here.
+   */
   sameAs: [] as string[],
+  /** X/Twitter handle including "@", for twitter:site. */
+  twitter: "",
 };
 
 /** Links into the app (studio, auth, checkout). Keep every app URL here. */

@@ -25,7 +25,7 @@ const path = `/${page.slug}`;
   title={page.title}
   description={page.description}
   path={path}
-  schema={[softwareApplication(), faqPage(page.faq), breadcrumbs([{ name: "Home", path: "/" }, { name: page.nav, path }])]}
+  schema={[softwareApplication(), faqPage([page.answer, ...page.faq]), breadcrumbs([{ name: "Home", path: "/" }, { name: page.nav, path }])]}
 >
   <nav aria-label="Breadcrumb" class="mx-auto max-w-7xl px-4 pt-6 text-xs text-fy-subtle sm:px-6">
     <a href="/" class="hover:text-fy-text">Home</a> <span aria-hidden="true">/</span> <span aria-current="page">{page.nav}</span>
@@ -44,6 +44,11 @@ const path = `/${page.slug}`;
     <div class="mx-auto w-full max-w-xs">
       <Clip clip={hero} eager class="fy-glow" />
     </div>
+  </section>
+
+  <section class="mx-auto max-w-3xl px-4 py-10 sm:px-6" aria-labelledby="answer-title">
+    <h2 id="answer-title" class="font-display text-2xl font-bold sm:text-3xl">{page.answer.q}</h2>
+    <p class="mt-4 text-lg text-fy-muted text-pretty">{page.answer.a}</p>
   </section>
 
   <section class="mx-auto max-w-7xl px-4 py-14 sm:px-6" aria-labelledby="steps-title">
