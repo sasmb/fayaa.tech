@@ -6,6 +6,7 @@
  * (src/video-studio/hf/components/studio/subscription-panel.tsx) and
  * src/payment/plans.ts. Change prices there first, then here.
  */
+import { FREE_CREDITS } from "../config";
 import { creditCostForResolution } from "../../../src/video-studio/taskSync";
 
 export const LIGHT_720_5S = creditCostForResolution("720p", "light", 5);
@@ -67,10 +68,12 @@ export const CREDIT_PACKS = [
 
 export const videosFor = (credits: number, cost: number) => Math.floor(credits / Math.max(1, cost));
 
+const FREE_VIDEOS = videosFor(FREE_CREDITS, LIGHT_720_5S);
+
 export const PRICING_FAQ = [
   {
     q: "Is FAYAA free to try?",
-    a: "Yes. New accounts get free credits to make their first videos. You only pay when you want more credits or a plan.",
+    a: `Yes. Every new account gets ${FREE_CREDITS} free credits${FREE_VIDEOS > 0 ? `, enough for ${FREE_VIDEOS} five-second Genjutsu Light video${FREE_VIDEOS === 1 ? "" : "s"} at 720p` : ""}. You only pay when you want more credits or a plan.`,
   },
   {
     q: "How do credits work?",

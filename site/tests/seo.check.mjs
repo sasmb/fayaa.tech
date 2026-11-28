@@ -43,3 +43,35 @@ test("sitemap lists every page", () => {
     assert.ok(sitemap.includes(`<loc>https://fayaa.tech/${path}</loc>`), `sitemap missing /${path}`);
   }
 });
+
+test("robots.txt welcomes AI search crawlers", () => {
+  const robots = readFileSync(join(dist, "robots.txt"), "utf8");
+  for (const bot of ["OAI-SearchBot", "PerplexityBot", "ClaudeBot", "Google-Extended"]) {
+    assert.match(robots, new RegExp(`User-agent: ${bot}\\nAllow: /`));
+  }
+  assert.doesNotMatch(robots, /Disallow: \/\s*$/m);
+});
+
+test("llms.txt and llms-full.txt are published with the right free credits", () => {
+  const llms = readFileSync(join(dist, "llms.txt"), "utf8");
+  const full = readFileSync(join(dist, "llms-full.txt"), "utf8");
+  assert.match(llms, /llms-full\.txt/);
+  assert.match(llms, /30 free credits/);
+  assert.match(full, /### What is an AI dance video generator\?/);
+  assert.ok(full.split(/\s+/).length > 1500, "llms-full.txt carries the full answers");
+});
+
+test("sitemap lastmod is real, not the build time", () => {
+  const sitemap = readFileSync(join(dist, "sitemap-0.xml"), "utf8");
+  const today = new Date().toISOString().slice(0, 10);
+  const stamps = [...sitemap.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1]);
+  assert.ok(stamps.every((s) => s.endsWith("T00:00:00.000Z")), `lastmod looks like a build time: ${stamps}`);
+  assert.doesNotMatch(sitemap, /<url><loc>https:\/\/fayaa\.tech\/<\/loc><lastmod>/, `homepage should not claim ${today}`);
+});
+
+test("landing pages lead with a quotable answer", () => {
+  for (const file of pages.filter((f) => /\/dist\/ai-[a-z-]+\.html$/.test(f))) {
+    const html = readFileSync(file, "utf8");
+    assert.match(html, /id="answer-title"/, `${file} has no answer block`);
+  }
+});

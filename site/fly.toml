@@ -6,6 +6,13 @@ primary_region = 'iad'
 [build]
   dockerfile = 'Dockerfile'
 
+  # Analytics and Search Console, baked into the static HTML at build time.
+  # Fill these in (they are public IDs, not secrets) and redeploy.
+  [build.args]
+    PUBLIC_PLAUSIBLE_DOMAIN = ''
+    PUBLIC_GA_ID = ''
+    PUBLIC_GOOGLE_SITE_VERIFICATION = ''
+
 [http_service]
   internal_port = 8080
   force_https = true

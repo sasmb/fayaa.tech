@@ -53,6 +53,18 @@ npx astro check    # type check
 Node 22.23.4 or newer is required. Copy `.env.example` to `.env` to override the URLs.
 
 
+## Analytics, Search Console and AI crawlers
+
+Set these public IDs under `[build.args]` in `site/fly.toml`, then redeploy. They are baked into the HTML, so they are not secrets.
+
+- `PUBLIC_GA_ID`: your GA4 measurement ID (`G-…`). You can reuse the app's `REACT_APP_GOOGLE_ANALYTICS_ID` so the marketing site and the studio report into one property. CTA and A/B events go to GA through `window.gtag`.
+- `PUBLIC_PLAUSIBLE_DOMAIN`: optional, cookieless. Both can run together.
+- `PUBLIC_GOOGLE_SITE_VERIFICATION`: only if you verify Search Console with the HTML tag. A DNS (domain property) verification is better and needs nothing here.
+
+`robots.txt` names the AI search crawlers (OAI-SearchBot, PerplexityBot, ClaudeBot, Google-Extended and others) and allows them. `/llms.txt` is the site map for assistants and `/llms-full.txt` carries every answer, FAQ and guide in one file. Both rebuild from the same data as the pages. Each landing page opens with a 40 to 60 word answer (`answer` in `src/lib/landingPages.ts`), which is the passage Google and assistants tend to quote.
+
+Add the brand's real social profiles to `BRAND.sameAs` in `src/config.ts`. That is how search engines and assistants tie "FAYAA" to one entity.
+
 ## Hosting (Fly)
 
 The site is a Docker image: Astro builds the HTML, and nginx serves it with clean URLs, redirects and caching (`Dockerfile`, `nginx.conf`, `fly.toml`). Deploy it from the **repo root**, because it imports `../src`:

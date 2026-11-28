@@ -1,4 +1,5 @@
 ---
+import { HOME_FAQ } from "../lib/homeFaq";
 import Button from "../components/Button.astro";
 import Clip from "../components/Clip.astro";
 import Faq from "../components/Faq.astro";
@@ -10,7 +11,6 @@ import { BRAND, app, resolveHref } from "../config";
 import Base from "../layouts/Base.astro";
 import { getClip, loadHomepage, type LandingContent } from "../lib/content";
 import { LANDING_PAGES } from "../lib/landingPages";
-import { PRICING_FAQ } from "../lib/pricing";
 import { faqPage, softwareApplication } from "../lib/schema";
 import { inferPlatform, getYouTubeId } from "../../../src/marketing/siteMedia";
 
@@ -35,21 +35,11 @@ const finalCta = across("primary-cta", (x) => x.finalCta.primaryCta.label);
 
 const communityIds = Array.from(new Set(c.reel.rows.flat())).filter((id) => !id.startsWith("ember-")).slice(0, 8);
 
-const homeFaq = [
-  {
-    q: "What is FAYAA?",
-    a: "FAYAA is an AI video studio for short-form content. You start from a clip, a trend or a prompt, and FAYAA turns it into a vertical video for TikTok, Reels and Shorts in seconds.",
-  },
-  {
-    q: "What can I make with it?",
-    a: "Trend dances with your face, product ads that swap your product into proven shots, restyled clips like anime or movie-trailer edits, and longer edits that run past two minutes.",
-  },
-  ...PRICING_FAQ.slice(0, 2),
-];
+const homeFaq = HOME_FAQ;
 
 const title = `${BRAND.name}: ${BRAND.tagline} | AI Video Generator for TikTok & Reels`;
 const description =
-  "Make viral short-form videos in seconds with AI. Join trends with one photo, swap your product into viral shots and restyle any clip. Free to start.";
+  "Make viral short-form videos in seconds with AI. Join trends with one photo, swap your product into viral shots and restyle any clip. Start with 30 free credits.";
 ---
 
 <Base title={title} description={description} path="/" home={home} schema={[softwareApplication(), faqPage(homeFaq)]}>

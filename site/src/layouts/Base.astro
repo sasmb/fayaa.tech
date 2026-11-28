@@ -3,7 +3,7 @@ import "../styles/global.css";
 
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
-import { BRAND, PLAUSIBLE_DOMAIN, SITE_URL } from "../config";
+import { BRAND, GA_ID, GOOGLE_SITE_VERIFICATION, PLAUSIBLE_DOMAIN, SITE_URL } from "../config";
 import type { HomepageData } from "../lib/content";
 import { fyBoot } from "../lib/experimentBoot.js";
 import { experimentBootDefs, experimentCss } from "../lib/experimentCss";
@@ -30,6 +30,11 @@ const fullTitle = title.includes(BRAND.name) ? title : `${title} | ${BRAND.name}
 const ogImage = abs(image);
 const bootScript = `(${fyBoot.toString()})(${JSON.stringify(experimentBootDefs())});`;
 const css = experimentCss(home);
+// GA4 with IP-free, ad-signal-free defaults. Events from src/marketing/analytics.ts
+// reach it through window.gtag, alongside Plausible if both are set.
+const gaScript = GA_ID
+  ? `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag("js",new Date());gtag("config",${JSON.stringify(GA_ID)},{allow_google_signals:false,allow_ad_personalization_signals:false});`
+  : "";
 ---
 
 <!doctype html>
@@ -42,6 +47,7 @@ const css = experimentCss(home);
     <link rel="canonical" href={canonical} />
     <meta name="robots" content={noindex ? "noindex, follow" : "index, follow, max-image-preview:large, max-video-preview:-1"} />
     <meta name="theme-color" content="#07070a" />
+    {GOOGLE_SITE_VERIFICATION && <meta name="google-site-verification" content={GOOGLE_SITE_VERIFICATION} />}
 
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -51,6 +57,7 @@ const css = experimentCss(home);
 
     <meta property="og:type" content={type} />
     <meta property="og:site_name" content={BRAND.name} />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
@@ -59,6 +66,7 @@ const css = experimentCss(home);
     <meta property="og:image:height" content="630" />
     {published && <meta property="article:published_time" content={published.toISOString()} />}
     <meta name="twitter:card" content="summary_large_image" />
+    {BRAND.twitter && <meta name="twitter:site" content={BRAND.twitter} />}
     <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
@@ -76,6 +84,8 @@ const css = experimentCss(home);
     <script type="application/ld+json" is:inline set:html={graph([organization(), website(), ...schema])} />
 
     {PLAUSIBLE_DOMAIN && <script is:inline defer data-domain={PLAUSIBLE_DOMAIN} src="https://plausible.io/js/script.tagged-events.js" />}
+    {GA_ID && <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} />}
+    {gaScript && <script is:inline set:html={gaScript} />}
     <slot name="head" />
   </head>
   <body class="min-h-dvh bg-fy-ink text-fy-text antialiased">

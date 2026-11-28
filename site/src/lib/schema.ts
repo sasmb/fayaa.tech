@@ -1,5 +1,5 @@
 /** JSON-LD builders. Every page gets Organization + WebSite from Base.astro. */
-import { BRAND, SITE_URL, app } from "../config";
+import { BRAND, FREE_CREDITS, SITE_URL, app } from "../config";
 
 export type JsonLd = Record<string, unknown>;
 
@@ -12,6 +12,9 @@ export function organization(): JsonLd {
     name: BRAND.name,
     url: SITE_URL,
     logo: abs("/app-icon.png"),
+    description: BRAND.description,
+    email: BRAND.supportEmail,
+    contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: BRAND.supportEmail },
     ...(BRAND.sameAs.length ? { sameAs: BRAND.sameAs } : {}),
   };
 }
@@ -37,12 +40,20 @@ export function softwareApplication(offers?: { name: string; price: number }[]):
     operatingSystem: "Web",
     url: SITE_URL,
     installUrl: app.signup,
+    featureList: [
+      "AI dance video generator",
+      "AI product video ads",
+      "AI video style transfer",
+      "AI motion transfer and motion control",
+      "Text to video with Seedance 2.5",
+      "Vertical 9:16 export for TikTok, Reels and Shorts",
+    ],
     description: BRAND.description,
     image: abs(BRAND.ogImage),
     publisher: { "@id": `${SITE_URL}/#organization` },
     offers: offers?.length
       ? offers.map((o) => ({ "@type": "Offer", name: o.name, price: o.price.toFixed(2), priceCurrency: "USD", url: abs("/pricing") }))
-      : { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free to start" },
+      : { "@type": "Offer", price: "0", priceCurrency: "USD", description: `Free account with ${FREE_CREDITS} credits` },
   };
 }
 
