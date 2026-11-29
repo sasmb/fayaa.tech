@@ -216,6 +216,14 @@ function videosPerMonth(monthlyCredits: number, costPerVideo: number): number {
   return Math.floor(monthlyCredits / Math.max(1, costPerVideo))
 }
 
+/** Seconds of video a monthly allowance covers, counted in whole 5-second clips. */
+function secondsPerMonth(monthlyCredits: number, costPer5s: number): number {
+  return videosPerMonth(monthlyCredits, costPer5s) * 5
+}
+
+/** Credits every new account starts with (schema.prisma: User.credits @default(30)). */
+const FREE_CREDITS = 30
+
 const PLAN_CREDITS = {
   plus: { monthly: 1470, annual: 1170 },
   ultra: { monthly: 3900, annual: 3270 },
@@ -817,16 +825,16 @@ export function StudioSubscriptionPanel({
                     <div className="relative py-1">
                       <span className=" -left-4 top-1/2 absolute h-px w-3 bg-zinc-700" />
                       <strong className="text-white">
-                        {annualBilling ? "Up to 195s" : "Up to 245s"}
+                        Up to {secondsPerMonth(annualBilling ? PLAN_CREDITS.plus.annual : PLAN_CREDITS.plus.monthly, LIGHT_720_5S)}s
                       </strong>{" "}
-                      <span className="text-zinc-400">Genjutsu Light (6 creds/s)</span>
+                      <span className="text-zinc-400">Genjutsu Light 720p ({LIGHT_720_5S} credits per 5s)</span>
                     </div>
                     <div className="relative py-1">
                       <span className=" -left-4 top-1/2 absolute h-px w-3 bg-zinc-700" />
                       <strong className="text-white">
-                        {annualBilling ? "Up to 97s" : "Up to 122s"}
+                        Up to {secondsPerMonth(annualBilling ? PLAN_CREDITS.plus.annual : PLAN_CREDITS.plus.monthly, PRO_720_5S)}s
                       </strong>{" "}
-                      <span className="text-zinc-400">Genjutsu Pro (12 creds/s)</span>
+                      <span className="text-zinc-400">Genjutsu Pro 720p ({PRO_720_5S} credits per 5s)</span>
                     </div>
                   </div>
                 </div>
@@ -999,16 +1007,16 @@ export function StudioSubscriptionPanel({
                     <div className="relative py-1">
                       <span className=" -left-4 top-1/2 absolute h-px w-3 bg-fy-rose/50" />
                       <strong className="text-white">
-                        {annualBilling ? "Up to 545s" : "Up to 650s"}
+                        Up to {secondsPerMonth(annualBilling ? PLAN_CREDITS.ultra.annual : PLAN_CREDITS.ultra.monthly, LIGHT_720_5S)}s
                       </strong>{" "}
-                      <span className="text-zinc-400">Genjutsu Light (6 creds/s)</span>
+                      <span className="text-zinc-400">Genjutsu Light 720p ({LIGHT_720_5S} credits per 5s)</span>
                     </div>
                     <div className="relative py-1">
                       <span className=" -left-4 top-1/2 absolute h-px w-3 bg-fy-rose/50" />
                       <strong className="text-white">
-                        {annualBilling ? "Up to 272s" : "Up to 325s"}
+                        Up to {secondsPerMonth(annualBilling ? PLAN_CREDITS.ultra.annual : PLAN_CREDITS.ultra.monthly, PRO_720_5S)}s
                       </strong>{" "}
-                      <span className="text-zinc-400">Genjutsu Pro (12 creds/s)</span>
+                      <span className="text-zinc-400">Genjutsu Pro 720p ({PRO_720_5S} credits per 5s)</span>
                     </div>
                   </div>
                 </div>
@@ -1110,7 +1118,7 @@ export function StudioSubscriptionPanel({
             </div>
             <div className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
               <Info className="size-3.5" />
-              <span>Extra credits are valid for 90 days</span>
+              <span>Top-up credits don't expire while your account is active</span>
             </div>
           </div>
 
@@ -1138,7 +1146,7 @@ export function StudioSubscriptionPanel({
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-zinc-400">
-                      Up to ~{pack.videosApprox} Genjutsu 5s clips
+                      Up to ~{videosPerMonth(pack.credits, LIGHT_720_5S)} Genjutsu Light 5s clips at 720p
                     </p>
                   </div>
 
@@ -1340,7 +1348,7 @@ export function StudioSubscriptionPanel({
                         Free
                       </span>
                       <span className="text-[11px] font-normal text-zinc-500">
-                        3 Welcome Credits • Limited use
+                        {FREE_CREDITS} Welcome Credits • Limited use
                       </span>
                       {!user ? (
                         <Link
@@ -1500,7 +1508,7 @@ export function StudioSubscriptionPanel({
                   <td className="py-4 font-medium text-zinc-300">
                     Monthly Creation Credits
                   </td>
-                  <td className="py-4 text-zinc-400">3 welcome credits</td>
+                  <td className="py-4 text-zinc-400">{FREE_CREDITS} welcome credits</td>
                   <td className="py-4 text-zinc-200">
                     {annualBilling ? "1,170 credits" : "1,470 credits"} / mo
                   </td>
@@ -1610,11 +1618,11 @@ export function StudioSubscriptionPanel({
                       <td className="py-4 text-zinc-600">
                         <X className="size-4" />
                       </td>
-                      <td className="py-4 text-zinc-400">
-                        Coming Soon
+                      <td className="py-4 text-zinc-200">
+                        <Check className="inline size-4 text-fy-accent" /> Included
                       </td>
-                      <td className="py-4 text-zinc-400">
-                        Coming Soon
+                      <td className="py-4 text-zinc-200">
+                        <Check className="inline size-4 text-fy-accent" /> Included
                       </td>
                     </tr>
                     <tr>

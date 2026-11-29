@@ -1,7 +1,7 @@
 /**
  * Public prices for the marketing pricing page.
  *
- * Checkout itself happens in the app (app.fayaa.tech/pricing, Paddle), so
+ * Checkout itself happens in the app (app.fayaa.tech/pricing, Stripe), so
  * these numbers are display copy. They mirror the studio's pricing panel
  * (src/video-studio/hf/components/studio/subscription-panel.tsx) and
  * src/payment/plans.ts. Change prices there first, then here.

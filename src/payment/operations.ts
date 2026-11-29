@@ -33,6 +33,11 @@ export type GenerateCheckoutSessionInput = z.infer<
   typeof generateCheckoutSessionSchema
 >;
 
+/** True only for a local dev server: never on Fly, never in a production build. */
+function isLocalDevelopment(): boolean {
+  return process.env.NODE_ENV !== "production" && !process.env.FLY_APP_NAME;
+}
+
 export const generateCheckoutSession: GenerateCheckoutSession<
   GenerateCheckoutSessionInput,
   GeneratedCheckoutSession
@@ -62,7 +67,11 @@ export const generateCheckoutSession: GenerateCheckoutSession<
 
   const paymentPlan = paymentPlans[paymentPlanId];
 
-  // Instant Test / Sandbox Account Mode: directly provision plan & credits in PostgreSQL
+  // Instant Test / Sandbox Account Mode: directly provision plan & credits in PostgreSQL.
+  // It grants credits without payment, so it only runs outside production.
+  if (mode === "instant_test" && !isLocalDevelopment()) {
+    throw new HttpError(403, "Instant test checkout is only available in local development.");
+  }
   if (mode === "instant_test") {
     const defaultCredits =
       paymentPlan.effect.kind === "credits"
@@ -116,7 +125,7 @@ export const generateCheckoutSession: GenerateCheckoutSession<
       errorMsg.includes("onboarding")
     ) {
       // In local development, seamlessly fall back to local provisioning so testing is never blocked
-      if (process.env.NODE_ENV !== "production" || !process.env.FLY_APP_NAME) {
+      if (isLocalDevelopment()) {
         console.warn(
           "[Paddle Dev Fallback] Live checkouts are pending Paddle onboarding verification. Provisioning plan locally for development."
         );

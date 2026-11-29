@@ -584,7 +584,7 @@ export function AccountPage({ user }: AccountPageProps) {
               </h3>
               <p className="text-xs text-fy-subtle mt-1.5 max-w-sm">
                 {taskFilter === "all"
-                  ? "Generate motion transfer animations and portrait videos using Genjutsu Light (6 creds/s) or Genjutsu Pro (12 creds/s)."
+                  ? "Generate motion transfer animations and portrait videos using Genjutsu Light or Genjutsu Pro. Each render shows its credit cost before you generate."
                   : "All completed tasks will appear here with direct playback, MP4 download, and shareable links."}
               </p>
               <Link
