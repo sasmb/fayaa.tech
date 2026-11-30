@@ -12,7 +12,8 @@ import {
   type InfluencerDesign,
 } from "./design";
 import { INFLUENCER_PRESETS } from "./presets";
-import { influencerSheetCredits, SOUL_USD_PER_IMAGE } from "./pricing";
+import { influencerSheetCredits, quoteFromEstimate, SOUL_FALLBACK_USD_PER_IMAGE } from "./pricing";
+import { parseEstimateUsd } from "../video-studio/hf/generation/platform";
 import { INFLUENCER_TIMEOUT_MS, syncInfluencer, type InfluencerRow } from "./sync";
 import { groupsFor, optionAllowed, TRAIT_GROUPS } from "./traits";
 import { creditsToProviderCents } from "../video-studio/pricing";
@@ -153,11 +154,24 @@ describe("influencer pricing", () => {
       for (const batch of [1, 4] as const) {
         const credits = influencerSheetCredits(resolution, batch);
         expect(creditsToProviderCents(credits)).toBeGreaterThanOrEqual(
-          Math.round(SOUL_USD_PER_IMAGE[resolution] * batch * 100)
+          Math.round(SOUL_FALLBACK_USD_PER_IMAGE[resolution] * batch * 100)
         );
       }
     }
     expect(influencerSheetCredits("1080p", 4)).toBeGreaterThan(influencerSheetCredits("720p", 1));
+  });
+
+  it("prices from Higgsfield's live estimate when it answers", () => {
+    expect(parseEstimateUsd({ usd: "0.094" })).toBe(0.094);
+    expect(parseEstimateUsd({ usd: 0.5 })).toBe(0.5);
+    expect(parseEstimateUsd({ usd: "n/a" })).toBeNull();
+    expect(parseEstimateUsd(null)).toBeNull();
+    // $0.094 x 30 credits/$ x 1.5 markup = 4.23 -> 5 credits
+    expect(quoteFromEstimate(0.094, "720p", 1)).toEqual({ credits: 5, source: "live" });
+    expect(quoteFromEstimate(null, "1080p", 4)).toEqual({
+      credits: influencerSheetCredits("1080p", 4),
+      source: "fallback",
+    });
   });
 });
 

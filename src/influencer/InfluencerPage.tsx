@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import {
   createAiInfluencer,
   deleteAiInfluencer,
+  getAiInfluencerQuote,
   getAiInfluencers,
   syncAiInfluencers,
   updateAiInfluencer,
@@ -103,7 +104,13 @@ export function InfluencerPage({ user }: { user: User }) {
   const [focusId, setFocusId] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const credits = influencerSheetCredits(resolution, batchSize);
+  // Live price from Higgsfield's estimate; the fallback table shows while it loads.
+  const { data: quote } = useQuery(getAiInfluencerQuote, {
+    resolution,
+    batchSize,
+    hasReference: Boolean(reference),
+  });
+  const credits = quote?.credits ?? influencerSheetCredits(resolution, batchSize);
   const prompt = useMemo(() => buildSheetPrompt(design), [design]);
   const groups = useMemo(() => groupsFor(design.species), [design.species]);
   const visibleGroups = groups.filter((g) => g.section === section);

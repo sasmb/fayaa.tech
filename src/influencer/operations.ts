@@ -20,8 +20,9 @@ import {
   type InfluencerDesign,
 } from "./design";
 import {
-  influencerSheetCredits,
+  quoteFromEstimate,
   SHEET_BATCH_SIZES,
+  type SheetQuote,
   SHEET_RESOLUTIONS,
   type SheetBatchSize,
   type SheetResolution,
@@ -83,6 +84,93 @@ function parseCreateInput(args: CreateAiInfluencerInput): {
   return { design, name, seed, resolution, batchSize, referenceImageUrl };
 }
 
+/** The Soul request for one sheet batch. Used for both the price estimate and the submit. */
+function sheetRequestBody(input: {
+  prompt: string;
+  resolution: SheetResolution;
+  batchSize: SheetBatchSize;
+  seed?: number;
+  referenceImageUrl?: string | null;
+}): Record<string, unknown> {
+  return {
+    prompt: input.prompt,
+    aspect_ratio: SHEET_ASPECT_RATIO,
+    resolution: input.resolution,
+    batch_size: input.batchSize,
+    ...(input.seed ? { seed: input.seed } : {}),
+    enhance_prompt: false,
+    ...(input.referenceImageUrl ? { image_reference_url: input.referenceImageUrl } : {}),
+  };
+}
+
+const QUOTE_TTL_MS = 10 * 60 * 1000;
+const quoteCache = new Map<string, { usd: number | null; at: number }>();
+
+/**
+ * Asks Higgsfield what this request costs (POST /estimate/{model}) and turns
+ * it into credits. The price depends on resolution, batch size and whether a
+ * reference is attached, not on the prompt text, so answers are cached per
+ * combination for a few minutes. Falls back to the static table if the
+ * estimate endpoint is down or gives no number.
+ */
+async function quoteSheet(
+  credentials: { apiKey: string; baseUrl: string } | null,
+  input: { resolution: SheetResolution; batchSize: SheetBatchSize; referenceImageUrl?: string | null }
+): Promise<SheetQuote> {
+  if (!credentials) return quoteFromEstimate(null, input.resolution, input.batchSize);
+  const key = `${input.resolution}|${input.batchSize}|${input.referenceImageUrl ? "ref" : "noref"}`;
+  const cached = quoteCache.get(key);
+  let usd: number | null;
+  if (cached && Date.now() - cached.at < QUOTE_TTL_MS) {
+    usd = cached.usd;
+  } else {
+    try {
+      usd = await createPlatformClient(credentials).estimate(
+        SHEET_MODEL_PATH,
+        sheetRequestBody({
+          prompt: "Character reference sheet of a virtual influencer.",
+          resolution: input.resolution,
+          batchSize: input.batchSize,
+          referenceImageUrl: input.referenceImageUrl ? "https://example.com/reference.png" : null,
+        })
+      );
+    } catch (error) {
+      console.warn("[influencer] Higgsfield estimate failed; using fallback price", error);
+      usd = null;
+    }
+    // Cache failures briefly too, so a down endpoint is not hit on every click.
+    quoteCache.set(key, { usd, at: usd === null ? Date.now() - QUOTE_TTL_MS + 60_000 : Date.now() });
+  }
+  return quoteFromEstimate(usd, input.resolution, input.batchSize);
+}
+
+function readCredentialsOrNull(userId: string): { apiKey: string; baseUrl: string } | null {
+  try {
+    return readServerCredentials(userId);
+  } catch {
+    return null;
+  }
+}
+
+/** Price shown on the Generate button before the user commits. */
+export const getAiInfluencerQuote = async (
+  args: { resolution?: unknown; batchSize?: unknown; hasReference?: unknown },
+  context: Ctx
+): Promise<SheetQuote> => {
+  const userId = requireUserId(context);
+  const resolution = SHEET_RESOLUTIONS.includes(args?.resolution as SheetResolution)
+    ? (args.resolution as SheetResolution)
+    : "720p";
+  const batchSize = SHEET_BATCH_SIZES.includes(args?.batchSize as SheetBatchSize)
+    ? (args.batchSize as SheetBatchSize)
+    : 1;
+  return quoteSheet(readCredentialsOrNull(userId), {
+    resolution,
+    batchSize,
+    referenceImageUrl: args?.hasReference === true ? "ref" : null,
+  });
+};
+
 /**
  * Charges credits, submits one character-sheet batch to Higgsfield Soul and
  * saves the row. Credits come back if the submit fails or the render fails.
@@ -122,7 +210,7 @@ export const createAiInfluencer = async (
   }
 
   const prompt = buildSheetPrompt(input.design);
-  const creditCost = influencerSheetCredits(input.resolution, input.batchSize);
+  const { credits: creditCost } = await quoteSheet(credentials, input);
 
   const dbUser = await context.entities.User.findUnique({
     where: { id: userId },
@@ -150,15 +238,10 @@ export const createAiInfluencer = async (
 
   let requestId: string;
   try {
-    const queued = await createPlatformClient(credentials).submit(SHEET_MODEL_PATH, {
-      prompt,
-      aspect_ratio: SHEET_ASPECT_RATIO,
-      resolution: input.resolution,
-      batch_size: input.batchSize,
-      seed: input.seed,
-      enhance_prompt: false,
-      ...(input.referenceImageUrl ? { image_reference_url: input.referenceImageUrl } : {}),
-    });
+    const queued = await createPlatformClient(credentials).submit(
+      SHEET_MODEL_PATH,
+      sheetRequestBody({ ...input, prompt })
+    );
     requestId = queued.requestId;
   } catch (error) {
     await refund();
