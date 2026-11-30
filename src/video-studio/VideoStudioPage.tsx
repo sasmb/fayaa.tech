@@ -25,6 +25,19 @@ function usePromptFromUrl() {
   // ?model=seedance&prompt=... is handled by the studio layout, which opens Seedance.
   const forSeedance = params.get("model") === "seedance";
 
+  // /studio?ref=<https image> loads a character (e.g. an AI Influencer sheet)
+  // as the motion-transfer reference image.
+  const ref = params.get("ref");
+  useEffect(() => {
+    if (!ref) return;
+    if (/^https:\/\//i.test(ref)) {
+      hydrateFromRemix({ referenceImageUrls: [ref.slice(0, 2000)] });
+    }
+    const next = new URLSearchParams(params);
+    next.delete("ref");
+    setParams(next, { replace: true });
+  }, [ref, params, setParams, hydrateFromRemix]);
+
   useEffect(() => {
     if (!prompt || forSeedance) return;
     hydrateFromRemix({ prompt: prompt.slice(0, 2000), resolution: "720p" });
