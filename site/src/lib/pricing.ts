@@ -39,6 +39,7 @@ export const PLANS: Plan[] = [
       "4 videos generating at once",
       "Up to 1080p, vertical 9:16",
       "Commercial usage rights",
+      "FAYAA MCP for Claude, ChatGPT and Cursor",
     ],
   },
   {
@@ -54,7 +55,6 @@ export const PLANS: Plan[] = [
       "Everything in Plus",
       "8 videos generating at once",
       "Priority GPU queue",
-      "Lowest cost per credit",
       "Commercial monetization license",
     ],
   },

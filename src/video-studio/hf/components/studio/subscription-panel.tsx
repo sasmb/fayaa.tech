@@ -10,7 +10,6 @@ import {
   CreditCard,
   ExternalLink,
   FolderOpen,
-  Gem,
   Gift,
   Info,
   Loader2,
@@ -44,95 +43,17 @@ import { Tabs, TabsList, TabsTrigger } from "../ui/tabs"
 /* ── Data Definitions Matching the 6 Pricing Screenshots ──────────────────── */
 
 type PlanAudience = "individual" | "business"
-type UltraTierKey = "3k" | "6k" | "9k"
-
-interface UltraTierConfig {
-  key: UltraTierKey
-  label: string
-  credits: number
-  imagesApprox: number
-  videosApprox: number
-  yearlyMonthlyPrice: number
-  yearlyStrikePrice: number
-  monthlyPrice: number
-  yearlySaveAmount: number
-  discountPct: number
+/** Ultra pricing. Credits match what billing grants (src/payment/plans.ts). */
+const ULTRA = {
+  yearlyMonthlyPrice: 109,
+  monthlyPrice: 129,
 }
-
-const ULTRA_TIERS: Record<UltraTierKey, UltraTierConfig> = {
-  "3k": {
-    key: "3k",
-    // Matches what billing grants for Ultra (src/payment/plans.ts): 3,900/mo.
-    label: "3.9K",
-    credits: 3900,
-    imagesApprox: 600,
-    videosApprox: 60,
-    yearlyMonthlyPrice: 109,
-    yearlyStrikePrice: 129,
-    monthlyPrice: 129,
-    yearlySaveAmount: 240,
-    discountPct: 15,
-  },
-  "6k": {
-    key: "6k",
-    label: "6K",
-    credits: 6000,
-    imagesApprox: 1200,
-    videosApprox: 120,
-    yearlyMonthlyPrice: 209,
-    yearlyStrikePrice: 249,
-    monthlyPrice: 249,
-    yearlySaveAmount: 480,
-    discountPct: 16,
-  },
-  "9k": {
-    key: "9k",
-    label: "9K",
-    credits: 9000,
-    imagesApprox: 1800,
-    videosApprox: 180,
-    yearlyMonthlyPrice: 299,
-    yearlyStrikePrice: 359,
-    monthlyPrice: 359,
-    yearlySaveAmount: 720,
-    discountPct: 17,
-  },
-}
-
-interface SliderStepPack {
-  label: string
-  credits: number
-  price: number
-  strikePrice: number
-  discountPct: number
-  videosApprox: number
-  imagesApprox: number
-}
-
-const SLIDER_STEPS: SliderStepPack[] = [
-  { label: "5k", credits: 5000, price: 250, strikePrice: 425, discountPct: 41, videosApprox: 100, imagesApprox: 1000 },
-  { label: "7k", credits: 7000, price: 345, strikePrice: 595, discountPct: 42, videosApprox: 140, imagesApprox: 1400 },
-  { label: "9k", credits: 9000, price: 440, strikePrice: 765, discountPct: 42, videosApprox: 180, imagesApprox: 1800 },
-  { label: "11k", credits: 11000, price: 530, strikePrice: 935, discountPct: 43, videosApprox: 220, imagesApprox: 2200 },
-  { label: "13k", credits: 13000, price: 620, strikePrice: 1105, discountPct: 44, videosApprox: 260, imagesApprox: 2600 },
-  { label: "15k", credits: 15000, price: 710, strikePrice: 1275, discountPct: 44, videosApprox: 300, imagesApprox: 3000 },
-  { label: "17k", credits: 17000, price: 799, strikePrice: 1445, discountPct: 45, videosApprox: 340, imagesApprox: 3400 },
-  { label: "19k", credits: 19000, price: 885, strikePrice: 1615, discountPct: 45, videosApprox: 380, imagesApprox: 3800 },
-  { label: "21k", credits: 21000, price: 970, strikePrice: 1785, discountPct: 46, videosApprox: 420, imagesApprox: 4200 },
-  { label: "23k", credits: 23000, price: 1050, strikePrice: 1955, discountPct: 46, videosApprox: 460, imagesApprox: 4600 },
-  { label: "25k", credits: 25000, price: 1125, strikePrice: 2125, discountPct: 47, videosApprox: 500, imagesApprox: 5000 },
-  { label: "100k", credits: 100000, price: 4200, strikePrice: 8500, discountPct: 51, videosApprox: 2000, imagesApprox: 20000 },
-]
 
 interface FixedCreditPack {
   id: string
   planId: PaymentPlanId
   credits: number
-  discountPct: number
-  videosApprox: number
-  imagesApprox: number
   price: string
-  strikePrice: string
   per100Rate: string
   highlighted?: boolean
 }
@@ -142,11 +63,7 @@ const FIXED_CREDIT_PACKS: FixedCreditPack[] = [
     id: "pack-studio",
     planId: PaymentPlanId.CreditsStudio,
     credits: 2670,
-    discountPct: 25,
-    videosApprox: 89,
-    imagesApprox: 500,
     price: "$89",
-    strikePrice: "$119",
     per100Rate: "$3.33 / 100 credits",
     highlighted: true,
   },
@@ -154,22 +71,14 @@ const FIXED_CREDIT_PACKS: FixedCreditPack[] = [
     id: "pack-creator",
     planId: PaymentPlanId.CreditsCreator,
     credits: 1170,
-    discountPct: 20,
-    videosApprox: 39,
-    imagesApprox: 200,
     price: "$39",
-    strikePrice: "$49",
     per100Rate: "$3.33 / 100 credits",
   },
   {
     id: "pack-starter",
     planId: PaymentPlanId.CreditsStarter,
     credits: 360,
-    discountPct: 15,
-    videosApprox: 12,
-    imagesApprox: 60,
     price: "$12",
-    strikePrice: "$15",
     per100Rate: "$3.33 / 100 credits",
   },
 ]
@@ -177,7 +86,7 @@ const FIXED_CREDIT_PACKS: FixedCreditPack[] = [
 /** Schema prices mirror the pricing page's default visible selections. */
 export function getVisiblePricingOffers() {
   const plusMonthlyEquivalent = 39
-  const ultraMonthlyEquivalent = ULTRA_TIERS["3k"].yearlyMonthlyPrice
+  const ultraMonthlyEquivalent = ULTRA.yearlyMonthlyPrice
   return [
     {
       name: "FAYAA Plus (Annual)",
@@ -281,12 +190,9 @@ export function StudioSubscriptionPanel({
   // Controls state matching Screenshots 1-6
   const [audience, setAudience] = useState<PlanAudience>("individual")
   const [annualBilling, setAnnualBilling] = useState<boolean>(true)
-  const [ultraTier, setUltraTier] = useState<UltraTierKey>("3k")
   const [plusExpandedModels, setPlusExpandedModels] = useState<boolean>(false)
   const [ultraExpandedModels, setUltraExpandedModels] = useState<boolean>(false)
 
-  // Slider state for 5k -> 100k Credit Top-up
-  const [sliderIdx, setSliderIdx] = useState<number>(0)
 
   // Compare features table expansion
   const [showAllCompareRows, setShowAllCompareRows] = useState<boolean>(false)
@@ -326,8 +232,6 @@ export function StudioSubscriptionPanel({
     isLoading: isCustomerPortalUrlLoading,
   } = useQuery(getCustomerPortalUrl, undefined, { enabled: isUserSubscribed })
 
-  const activeUltra = ULTRA_TIERS[ultraTier]
-  const activeSliderPack = SLIDER_STEPS[sliderIdx] ?? SLIDER_STEPS[0]!
 
   async function handlePurchase({
     actionKey,
@@ -392,11 +296,10 @@ export function StudioSubscriptionPanel({
     : audience === "business"
       ? 79
       : 49
-  const plusStrikeDisplay = audience === "business" ? 79 : 49
 
   const ultraMonthlyDisplay = annualBilling
-    ? activeUltra.yearlyMonthlyPrice
-    : activeUltra.monthlyPrice
+    ? ULTRA.yearlyMonthlyPrice
+    : ULTRA.monthlyPrice
 
   return (
     <div className="min-h-dvh w-full bg-fy-ink text-white select-none">
@@ -448,9 +351,6 @@ export function StudioSubscriptionPanel({
           >
             <Rocket className="size-3.5 text-fy-accent" />
             <span>Upgrade</span>
-            <span className="-top-2 -right-1.5 absolute rounded-full bg-fy-rose px-1.5 py-0.5 text-[8px] font-extrabold tracking-wider text-white uppercase shadow">
-              Save 20%
-            </span>
           </a>
 
           <span
@@ -654,7 +554,7 @@ export function StudioSubscriptionPanel({
                 <span className="fy-text-heat mt-1 block">in seconds.</span>
               </h1>
               <p className="mt-2.5 text-xs text-zinc-300 sm:text-sm">
-                Join trends, swap products and restyle any clip for TikTok, Reels and Shorts. Save up to 20% on annual plans.
+                Join trends, swap products and restyle any clip for TikTok, Reels and Shorts.
               </p>
             </div>
           )}
@@ -703,7 +603,7 @@ export function StudioSubscriptionPanel({
                 </Tabs>
               </div>
 
-              {/* Monthly / Annual Save 20% Toggle Pill */}
+              {/* Monthly / Annual toggle */}
               <div className="flex h-10 items-center gap-2.5 rounded-full border border-white/10 bg-fy-surface-2 px-4 text-xs">
                 <span
                   className={cn(
@@ -735,8 +635,7 @@ export function StudioSubscriptionPanel({
                   )}
                   onClick={() => setAnnualBilling(true)}
                 >
-                  Annual{" "}
-                  <strong className="font-bold text-fy-accent">Save ~20%</strong>
+                  Annual
                 </span>
               </div>
             </div>
@@ -760,11 +659,6 @@ export function StudioSubscriptionPanel({
                   </div>
 
                   <div className="mt-6 flex items-baseline gap-2">
-                    {annualBilling ? (
-                      <span className="text-2xl font-bold text-zinc-500 line-through">
-                        ${plusStrikeDisplay}
-                      </span>
-                    ) : null}
                     <span className="text-4xl font-extrabold tracking-tight text-white">
                       ${plusMonthlyDisplay}
                     </span>
@@ -800,11 +694,6 @@ export function StudioSubscriptionPanel({
                             ? "Current Plan"
                             : "Subscribe to Plus"}
                         </span>
-                        {annualBilling ? (
-                          <span className="rounded-full bg-fy-rose px-2 py-0.5 text-[10px] font-extrabold text-white">
-                            -20%
-                          </span>
-                        ) : null}
                       </>
                     )}
                   </button>
@@ -890,7 +779,7 @@ export function StudioSubscriptionPanel({
                         <Check className="size-2.5 stroke-[3]" />
                       </span>
                       <span className="font-medium text-zinc-400">
-                        FAYAA MCP for Claude &amp; Cursor
+                        FAYAA MCP for Claude, ChatGPT &amp; Cursor
                       </span>
                     </li>
                   </ul>
@@ -904,49 +793,9 @@ export function StudioSubscriptionPanel({
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-3xl font-bold text-white">Ultra</h3>
 
-                    {/* 3K Live / 6K & 9K Coming Soon Tier Selector Pill */}
-                    <div className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/25 p-0.5 backdrop-blur-md">
-                      {(Object.keys(ULTRA_TIERS) as UltraTierKey[]).map((k) => {
-                        const active = k === ultraTier
-                        const isComingSoon = k !== "3k"
-                        return (
-                          <button
-                            key={k}
-                            type="button"
-                            disabled={isComingSoon}
-                            title={
-                              isComingSoon
-                                ? `${ULTRA_TIERS[k].label} volume tier coming soon`
-                                : "3.9K monthly credits tier"
-                            }
-                            onClick={() => {
-                              if (!isComingSoon) setUltraTier(k)
-                            }}
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold transition-all",
-                              active
-                                ? "bg-white/25 text-white shadow cursor-pointer"
-                                : "text-white/55 cursor-not-allowed"
-                            )}
-                          >
-                            {active ? (
-                              <Sparkles className="size-2.5 fill-current" />
-                            ) : null}
-                            {isComingSoon
-                              ? `${ULTRA_TIERS[k].label} (Soon)`
-                              : ULTRA_TIERS[k].label}
-                          </button>
-                        )
-                      })}
-                    </div>
                   </div>
 
                   <div className="mt-6 flex items-baseline gap-2">
-                    {annualBilling ? (
-                      <span className="text-2xl font-bold text-white/60 line-through">
-                        ${activeUltra.yearlyStrikePrice}
-                      </span>
-                    ) : null}
                     <span className="text-4xl font-extrabold tracking-tight text-white">
                       ${ultraMonthlyDisplay}
                     </span>
@@ -982,11 +831,6 @@ export function StudioSubscriptionPanel({
                             ? "Current Plan"
                             : "Upgrade to Ultra"}
                         </span>
-                        {annualBilling ? (
-                          <span className="rounded-full bg-fy-rose px-2.5 py-0.5 text-[10px] font-extrabold text-white">
-                            -16% | Save $240/yr
-                          </span>
-                        ) : null}
                       </>
                     )}
                   </button>
@@ -1028,14 +872,6 @@ export function StudioSubscriptionPanel({
                   </span>
                   <ul className="mt-3.5 flex flex-col gap-3 text-xs">
                     <li className="flex items-center gap-2.5">
-                      <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-fy-rose text-white">
-                        <Check className="size-2.5 stroke-[3]" />
-                      </span>
-                      <span className="font-semibold text-fy-rose">
-                        Lowest Cost Per Credit Across Platform
-                      </span>
-                    </li>
-                    <li className="flex items-center gap-2.5">
                       <span className="flex size-4 shrink-0 items-center justify-center rounded-full bg-fy-accent text-black">
                         <Check className="size-2.5 stroke-[3]" />
                       </span>
@@ -1072,7 +908,7 @@ export function StudioSubscriptionPanel({
                         <Check className="size-2.5 stroke-[3]" />
                       </span>
                       <span className="font-medium text-zinc-400">
-                        FAYAA MCP for Claude &amp; Cursor, plus API keys
+                        FAYAA MCP for Claude, ChatGPT &amp; Cursor
                       </span>
                     </li>
                     <li className="flex items-center gap-2.5">
@@ -1113,7 +949,7 @@ export function StudioSubscriptionPanel({
                 Credit top-ups
               </h2>
               <p className="mt-1.5 text-xs text-zinc-400">
-                One-time packs, added to your balance right away
+                One-time packs at $3.33 per 100 credits, added to your balance right away
               </p>
             </div>
             <div className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
@@ -1141,9 +977,6 @@ export function StudioSubscriptionPanel({
                       <span className="text-xl font-bold text-white">
                         {pack.credits.toLocaleString("en-US")} credits
                       </span>
-                      <span className="rounded-full bg-fy-accent px-2 py-0.5 text-[10px] font-extrabold text-black">
-                        -{pack.discountPct}%
-                      </span>
                     </div>
                     <p className="mt-1 text-xs text-zinc-400">
                       Up to ~{videosPerMonth(pack.credits, LIGHT_720_5S)} Genjutsu Light 5s clips at 720p
@@ -1155,9 +988,6 @@ export function StudioSubscriptionPanel({
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-lg font-extrabold text-white">
                           {pack.price}
-                        </span>
-                        <span className="text-sm font-semibold text-zinc-500 line-through">
-                          {pack.strikePrice}
                         </span>
                       </div>
                       <span className="text-[11px] text-zinc-500">
@@ -1197,103 +1027,6 @@ export function StudioSubscriptionPanel({
             })}
           </div>
 
-          {/* Custom Bulk Credit Slider (5,000 -> 100,000 credits) — Coming Soon */}
-          <div className="flex flex-col justify-between gap-6 rounded-2xl border border-white/[0.08] bg-[#161618]/75 p-6 opacity-90">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xl font-bold text-white sm:text-2xl">
-                    {activeSliderPack.credits.toLocaleString("en-US")} credits
-                  </span>
-                  <span className="rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-zinc-200 uppercase">
-                    Bulk Volume • Coming Soon
-                  </span>
-                  <span className="rounded-full bg-fy-accent/20 px-2 py-0.5 text-[10px] font-extrabold text-fy-accent">
-                    -{activeSliderPack.discountPct}%
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-zinc-400">
-                  Up to ~{activeSliderPack.videosApprox.toLocaleString("en-US")} Genjutsu video clips (Enterprise &amp; Studio bulk packs launching soon)
-                </p>
-              </div>
-
-              <div className="text-right">
-                <div className="flex items-baseline justify-end gap-2">
-                  <span className="text-lg font-bold text-zinc-500 line-through">
-                    ${activeSliderPack.strikePrice.toLocaleString("en-US")}
-                  </span>
-                  <span className="text-2xl font-extrabold text-white">
-                    ${activeSliderPack.price.toLocaleString("en-US")}
-                  </span>
-                </div>
-                <span className="text-[11px] text-zinc-500">
-                  $1 ={" "}
-                  {Math.round(
-                    activeSliderPack.credits / activeSliderPack.price
-                  )}{" "}
-                  credits
-                </span>
-              </div>
-            </div>
-
-            {/* Interactive Stepped Slider Preview + Coming Soon Button */}
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-              <div className="flex flex-1 flex-col gap-2">
-                <div className="grid grid-cols-12 text-center text-[11px] font-medium text-zinc-500">
-                  {SLIDER_STEPS.map((step, idx) => (
-                    <button
-                      key={step.label}
-                      type="button"
-                      onClick={() => setSliderIdx(idx)}
-                      className={cn(
-                        "cursor-pointer transition-colors",
-                        idx === sliderIdx
-                          ? "font-bold text-white"
-                          : "hover:text-zinc-300"
-                      )}
-                    >
-                      {step.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="relative flex h-8 items-center rounded-full bg-[#0E0E10] px-3">
-                  <div
-                    className="pointer-events-none absolute top-1/2 left-3 h-1.5 -translate-y-1/2 rounded-full bg-fy-accent/60 transition-all"
-                    style={{
-                      width: `calc(${(sliderIdx / (SLIDER_STEPS.length - 1)) * 100}% - 1.5rem)`,
-                    }}
-                  />
-                  <div className="relative z-10 grid w-full grid-cols-12 items-center">
-                    {SLIDER_STEPS.map((step, idx) => {
-                      const active = idx === sliderIdx
-                      return (
-                        <button
-                          key={step.label}
-                          type="button"
-                          aria-label={`Preview ${step.credits} credits`}
-                          onClick={() => setSliderIdx(idx)}
-                          className="flex cursor-pointer items-center justify-center py-1"
-                        >
-                          {active ? (
-                            <span className="flex size-6 items-center justify-center rounded-full bg-white text-[10px] font-black text-black shadow-lg">
-                              &lt;&gt;
-                            </span>
-                          ) : (
-                            <span className="size-1.5 rounded-full bg-zinc-600 transition-colors hover:bg-zinc-400" />
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              <span className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] px-5 text-xs font-semibold text-zinc-400">
-                Coming Soon
-              </span>
-            </div>
-          </div>
         </section>
 
         {/* ════════════════════════════════════════════════════════════════════
@@ -1313,12 +1046,11 @@ export function StudioSubscriptionPanel({
             <table className="w-full min-w-[720px] border-collapse text-left">
               <thead>
                 <tr className="border-b border-white/[0.07]">
-                  {/* Col 1: Annual Save 20% toggle */}
+                  {/* Col 1: Annual toggle */}
                   <th className="w-[28%] pb-6 align-bottom">
                     <div className="inline-flex items-center gap-2.5 rounded-xl border border-white/10 bg-fy-surface-3 px-3 py-2 text-xs">
                       <span className="font-semibold text-white">
-                        Annual{" "}
-                        <span className="text-fy-accent">Save 20%</span>
+                        Annual
                       </span>
                       <button
                         type="button"
@@ -1430,7 +1162,7 @@ export function StudioSubscriptionPanel({
                     </div>
                   </th>
 
-                  {/* Col 4: Ultra BEST VALUE */}
+                  {/* Col 4: Ultra */}
                   <th className="w-[24%] pb-6 align-top">
                     <div className="flex flex-col gap-1">
                       <div className="flex items-center gap-2">
@@ -1438,8 +1170,7 @@ export function StudioSubscriptionPanel({
                           Ultra
                         </span>
                         <span className="inline-flex items-center gap-1 rounded bg-[#2563EB] px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-white uppercase">
-                          <Gem className="size-2.5" />
-                          BEST VALUE
+                          MOST CREDITS
                         </span>
                       </div>
                       <span className="mt-2 text-xs font-semibold text-zinc-200">
@@ -1613,10 +1344,10 @@ export function StudioSubscriptionPanel({
                     </tr>
                     <tr>
                       <td className="py-4 font-medium text-zinc-300">
-                        Claude MCP &amp; Cursor Agent API
+                        FAYAA MCP (Claude, ChatGPT &amp; Cursor)
                       </td>
-                      <td className="py-4 text-zinc-600">
-                        <X className="size-4" />
+                      <td className="py-4 text-zinc-200">
+                        <Check className="inline size-4 text-fy-accent" /> Included
                       </td>
                       <td className="py-4 text-zinc-200">
                         <Check className="inline size-4 text-fy-accent" /> Included
