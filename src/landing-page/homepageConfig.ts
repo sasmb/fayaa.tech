@@ -297,12 +297,12 @@ export const BENTO_TOOLS: BentoToolConfig[] = [
   {
     id: "influencer",
     title: "AI Influencer",
-    badge: "COMING SOON",
-    available: false,
-    description: "Persistent virtual persona & wardrobe studio",
+    badge: "NEW",
+    available: true,
+    description: "Design a consistent virtual persona, then animate it ›",
     iconKey: "sparkles",
     gradient: "green",
-    href: "#tools-bento",
+    href: "/influencer",
   },
 ];
 

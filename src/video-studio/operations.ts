@@ -81,7 +81,7 @@ function readStoredApiKey(userId?: string): string | null {
   return envKey ? envKey : null;
 }
 
-function readServerCredentials(userId?: string): {
+export function readServerCredentials(userId?: string): {
   apiKey: string;
   baseUrl: string;
 } {
