@@ -43,7 +43,9 @@ export function createStripeCheckoutSession({
       },
     ],
     mode,
-    success_url: CHECKOUT_SUCCESS_URL,
+    // Stripe fills in {CHECKOUT_SESSION_ID}; /checkout confirms it right away
+    // so access doesn't wait for the webhook.
+    success_url: `${CHECKOUT_SUCCESS_URL}${CHECKOUT_SUCCESS_URL.includes("?") ? "&" : "?"}session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: CHECKOUT_CANCELED_URL,
     automatic_tax: { enabled: true },
     allow_promotion_codes: true,

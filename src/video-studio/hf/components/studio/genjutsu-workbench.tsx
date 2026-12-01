@@ -382,6 +382,8 @@ export interface GenjutsuWorkbenchProps {
   onApprovePreview?: (runId: string) => void
   /** Preview-first long videos: keep the first piece as the final video. */
   onKeepPreview?: (runId: string) => void
+  /** "Try again" on a failed run (same settings and inputs). */
+  onRetryRun?: (runId: string) => void
   onOpenSubscriptions: () => void
   onOpenAllGenerations: () => void
 }
@@ -405,6 +407,7 @@ export function GenjutsuWorkbench({
   onCancelGenerating,
   onApprovePreview,
   onKeepPreview,
+  onRetryRun,
 }: GenjutsuWorkbenchProps) {
   const { data: authUser } = useAuth()
   const canPublishPublic = Boolean(authUser?.canPublishPublic || authUser?.isAdmin)
@@ -2878,6 +2881,13 @@ export function GenjutsuWorkbench({
                             failureLabel={
                               run.error ??
                               "Generation did not return a playable video."
+                            }
+                            onRetry={
+                              run.status === "failed" &&
+                              run.error !== "Canceled" &&
+                              onRetryRun
+                                ? () => onRetryRun(run.id)
+                                : undefined
                             }
                             src={videoUrl}
                             title={run.prompt}

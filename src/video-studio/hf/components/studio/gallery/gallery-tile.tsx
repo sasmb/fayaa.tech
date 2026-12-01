@@ -24,6 +24,7 @@ export interface GalleryTileProps {
   tier: LoadTier
   reducedMotion: boolean
   onDelete?: (item: GalleryItem) => void
+  onRetry?: (item: GalleryItem) => void
 }
 
 function rectStyle(rect: TileRect, top: number): CSSProperties {
@@ -121,6 +122,7 @@ function GalleryTileComponent({
   tier,
   reducedMotion,
   onDelete,
+  onRetry,
 }: GalleryTileProps) {
   const [hovered, setHovered] = useState(false)
   const style = rectStyle(rect, top)
@@ -138,6 +140,7 @@ function GalleryTileComponent({
         <GenerationTile
           state="failed"
           failureLabel={item.failureLabel}
+          onRetry={onRetry && item.failureLabel !== "Canceled" ? () => onRetry(item) : undefined}
           className="size-full"
         />
         {onDelete ? (

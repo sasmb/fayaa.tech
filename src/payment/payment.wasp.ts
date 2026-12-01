@@ -5,6 +5,7 @@ import {
   generateCheckoutSession,
   getCustomerPortalUrl,
 } from "./operations" with { type: "ref" };
+import { confirmCheckoutSession } from "./confirmCheckout" with { type: "ref" };
 import { PricingPage } from "./PricingPage" with { type: "ref" };
 import {
   paymentsMiddlewareConfigFn,
@@ -20,6 +21,9 @@ export const paymentSpec: Spec = [
   ),
   query(getCustomerPortalUrl, { entities: ["User"] }),
   action(generateCheckoutSession, { entities: ["User"] }),
+  action(confirmCheckoutSession, {
+    entities: ["User", "ProcessedWebhookEvent", "Payment"],
+  }),
   api("POST", "/payments-webhook", paymentsWebhook, {
     entities: ["User", "ProcessedWebhookEvent", "Payment"],
     middlewareConfigFn: paymentsMiddlewareConfigFn,
