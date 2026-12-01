@@ -44,6 +44,7 @@ type OpContext = {
     VideoTask: typeof prisma.videoTask;
     LongVideoJob: typeof prisma.longVideoJob;
     LongVideoSegment: typeof prisma.longVideoSegment;
+    Logs: typeof prisma.logs;
   };
 };
 
@@ -55,6 +56,7 @@ function opContext(user: McpAuthUser): OpContext {
       VideoTask: prisma.videoTask,
       LongVideoJob: prisma.longVideoJob,
       LongVideoSegment: prisma.longVideoSegment,
+      Logs: prisma.logs,
     },
   };
 }

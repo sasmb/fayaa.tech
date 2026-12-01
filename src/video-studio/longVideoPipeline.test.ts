@@ -55,17 +55,18 @@ describe("longVideoPlanning segment splitting & dynamic credit estimation", () =
     ]);
   });
 
-  it("balances trailing remainders below 4s so every clip satisfies Genjutsu's 4s–30s constraint", () => {
+  it("balances trailing remainders so every cut piece keeps a margin over Genjutsu's 4s minimum", () => {
     const segs = computeLongVideoSegments(122);
     expect(segs).toEqual([
       { index: 0, startSec: 0, durationSec: 30 },
       { index: 1, startSec: 30, durationSec: 30 },
       { index: 2, startSec: 60, durationSec: 30 },
-      { index: 3, startSec: 90, durationSec: 28 },
-      { index: 4, startSec: 118, durationSec: 4 },
+      { index: 3, startSec: 90, durationSec: 27 },
+      { index: 4, startSec: 117, durationSec: 5 },
     ]);
     for (const seg of segs) {
-      expect(seg.durationSec).toBeGreaterThanOrEqual(4);
+      // A 4.0s cut comes out ~3.97s after encoding and is rejected; pieces stay >= 5s.
+      expect(seg.durationSec).toBeGreaterThanOrEqual(5);
       expect(seg.durationSec).toBeLessThanOrEqual(30);
     }
   });
@@ -250,8 +251,17 @@ describe("backend split, uniform Genjutsu submission, stitch, and atomic refunds
       },
       LongVideoJob: {
         findUnique: vi.fn(async () => ({ ...job })),
-        update: vi.fn(async ({ data }) => {
-          Object.assign(job, data);
+        update: vi.fn(async ({ where, data }) => {
+          // Mirrors Prisma: a non-matching `where` throws P2025, and a nested
+          // `user.update` runs in the same statement.
+          if (where?.creditsRefunded !== undefined && job.creditsRefunded !== where.creditsRefunded) {
+            throw Object.assign(new Error("Record not found"), { code: "P2025" });
+          }
+          const { user, ...rest } = data;
+          if (user?.update?.credits?.increment) {
+            userCredits.count += user.update.credits.increment;
+          }
+          Object.assign(job, rest);
           return { ...job };
         }),
         updateMany: vi.fn(async ({ where, data }) => {

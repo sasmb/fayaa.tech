@@ -35,6 +35,7 @@ import { logout } from "wasp/client/auth";
 import { getUserAvatarUrl, DEFAULT_USER_AVATAR } from "./defaultAvatar";
 import { PaymentPlanId, prettyPaymentPlanName } from "../payment/plans";
 import { creditCostForResolution } from "../video-studio/taskSync";
+import { useLiveCredits } from "../credits/useLiveCredits";
 import { FayaaLogo } from "../client/design";
 
 interface AccountPageProps {
@@ -42,6 +43,7 @@ interface AccountPageProps {
 }
 
 export function AccountPage({ user }: AccountPageProps) {
+  const liveCredits = useLiveCredits(true, user.credits ?? 0)
   const navigate = useNavigate();
 
   // Real data: tasks and customer portal
@@ -279,7 +281,7 @@ export function AccountPage({ user }: AccountPageProps) {
             {/* Level / Points Diamond Badge */}
             <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 bg-[#17171d] border border-fy-surface-4 rounded-full px-2.5 py-0.5 flex items-center gap-1 text-[11px] font-semibold text-white shadow-md">
               <span className="text-fy-muted text-[9px]">◆</span>
-              <span>{user.credits ?? 0}</span>
+              <span>{liveCredits}</span>
             </div>
 
             {/* Quick edit overlay */}
@@ -352,7 +354,7 @@ export function AccountPage({ user }: AccountPageProps) {
               </h3>
               <div className="flex items-center gap-1 text-sm font-black text-fy-accent">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>{(user.credits ?? 0).toLocaleString()}</span>
+                <span>{liveCredits.toLocaleString()}</span>
               </div>
             </div>
 

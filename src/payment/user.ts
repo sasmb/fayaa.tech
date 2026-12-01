@@ -1,6 +1,7 @@
 import { User } from "wasp/entities";
 import { PrismaClient } from "wasp/server";
 import { PaymentPlanId, SubscriptionStatus, paymentPlans } from "./plans";
+import { grantData } from "../credits/ledger";
 
 export async function fetchUserPaymentProcessorUserId(
   userId: User["id"],
@@ -42,6 +43,8 @@ interface UpdateUserSubscriptionArgs {
   subscriptionStatus: SubscriptionStatus;
   paymentPlanId?: PaymentPlanId;
   datePaid?: Date;
+  /** Invoice that paid for this period; recorded on the credit ledger row. */
+  invoiceId?: string;
 }
 
 export function updateUserSubscription(
@@ -50,6 +53,7 @@ export function updateUserSubscription(
     paymentPlanId,
     subscriptionStatus,
     datePaid,
+    invoiceId,
   }: UpdateUserSubscriptionArgs,
   userDelegate: PrismaClient["user"],
 ): Promise<User> {
@@ -72,7 +76,11 @@ export function updateUserSubscription(
       subscriptionStatus,
       datePaid,
       ...(monthlyCredits > 0
-        ? { credits: { increment: monthlyCredits } }
+        ? grantData(monthlyCredits, "subscription_grant", {
+            refType: "invoice",
+            refId: invoiceId,
+            note: paymentPlanId,
+          })
         : {}),
     },
   });
@@ -82,6 +90,7 @@ interface UpdateUserCreditsArgs {
   paymentProcessorUserId: NonNullable<User["paymentProcessorUserId"]>;
   numOfCreditsPurchased: number;
   datePaid: Date;
+  invoiceId?: string;
 }
 
 export function updateUserCredits(
@@ -89,6 +98,7 @@ export function updateUserCredits(
     paymentProcessorUserId,
     numOfCreditsPurchased,
     datePaid,
+    invoiceId,
   }: UpdateUserCreditsArgs,
   userDelegate: PrismaClient["user"],
 ): Promise<User> {
@@ -97,7 +107,10 @@ export function updateUserCredits(
       paymentProcessorUserId,
     },
     data: {
-      credits: { increment: numOfCreditsPurchased },
+      ...grantData(numOfCreditsPurchased, "purchase", {
+        refType: "invoice",
+        refId: invoiceId,
+      }),
       datePaid,
     },
   });

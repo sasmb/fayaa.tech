@@ -10,6 +10,8 @@ import {
   hfHasPlatformCredentials,
   hfSavePlatformCredentials,
   hfSubmitGeneration,
+  retryLongVideoJob,
+  retryVideoTask,
   submitLongVideoGenjutsu,
   submitSeedanceVideo,
 } from "wasp/client/operations"
@@ -126,4 +128,24 @@ export async function approveLongVideo(jobId: string) {
 /** Ends a preview-first long video with the first piece as the final video. */
 export async function keepLongVideoPreviewOnly(jobId: string) {
   return await keepLongVideoPreview({ jobId })
+}
+
+/** Re-runs a failed single render with the same settings and inputs. */
+export async function retryGeneration(requestId: string): Promise<QueuedGeneration> {
+  return (await retryVideoTask({ requestId })) as unknown as QueuedGeneration
+}
+
+/** Re-runs a failed long video or Seedance video with the same inputs. */
+export async function retryLongVideo(jobId: string): Promise<{
+  id: string
+  status: string
+  segmentCount: number
+  creditCost: number
+}> {
+  return (await retryLongVideoJob({ jobId })) as unknown as {
+    id: string
+    status: string
+    segmentCount: number
+    creditCost: number
+  }
 }

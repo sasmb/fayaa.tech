@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { HttpError } from "wasp/server";
 import type { File, LongVideoJob, VideoTask } from "wasp/entities";
 import {
@@ -47,6 +48,7 @@ import {
 import {
   createPlatformClient,
   PlatformError,
+  type GenerationStatus,
   type QueuedGeneration,
   type StatusResult,
 } from "./hf/generation/platform";
@@ -63,7 +65,20 @@ import {
   type ToggleFilePublicInput,
   type ToggleVideoPublicInput,
 } from "./showcaseService";
-import { creditCostForResolution, syncVideoTaskStatus } from "./taskSync";
+import {
+  creditCostForResolution,
+  failVideoTaskAndRefund,
+  higgsfieldOutcome,
+  providerRequestIdOf,
+  providerUsdForRender,
+  settleVideoTask,
+  syncVideoTaskStatus,
+  type ProviderOutcome,
+  type SettleHooks,
+} from "./taskSync";
+import { refundCredits, reserveRenderCredits } from "../credits/ledger";
+import { creditsToProviderCents } from "./pricing";
+import { providerWalletPaused, recordProviderWalletEmpty } from "../credits/providerWallet";
 
 const DEFAULT_HF_BASE_URL = "https://api.higgsfield.ai";
 const customCredentialsByScope = new Map<string, string>();
@@ -72,10 +87,14 @@ function credentialScope(userId?: string): string {
   return userId ?? "default";
 }
 
+/**
+ * The platform key (HF_CREDENTIALS) pays for every render. An admin may override
+ * it for their own session only (kept in memory, lost on restart). There is no
+ * shared "default" slot any more: a key saved by one person is never used for
+ * anyone else's renders.
+ */
 function readStoredApiKey(userId?: string): string | null {
-  const custom =
-    customCredentialsByScope.get(credentialScope(userId)) ??
-    customCredentialsByScope.get("default");
+  const custom = userId ? customCredentialsByScope.get(credentialScope(userId)) : undefined;
   if (custom && custom.trim()) return custom.trim();
   const envKey = process.env.HF_CREDENTIALS?.trim();
   return envKey ? envKey : null;
@@ -115,8 +134,11 @@ function parseRequestIds(data: unknown): string[] {
 
 export const hfSavePlatformCredentials = async (
   args: unknown,
-  context: { user?: { id: string } | null }
+  context: { user?: { id: string; isAdmin?: boolean } | null }
 ): Promise<void> => {
+  if (!context.user?.id || !context.user.isAdmin) {
+    throw new HttpError(403, "Only the FAYAA owner can change the render API key.");
+  }
   try {
     const { apiKey } = parseCredentialInput(args);
     customCredentialsByScope.set(credentialScope(context.user?.id), apiKey);
@@ -191,6 +213,164 @@ export const hfCreateUploadTicket = async (
   }
 };
 
+/** Higgsfield refuses work when the platform's API wallet can't pay for it. */
+function isProviderWalletError(err: unknown): boolean {
+  if (!(err instanceof PlatformError)) return false;
+  if (err.status === 402) return true;
+  const text = `${err.message} ${JSON.stringify(err.body ?? "")}`.toLowerCase();
+  return /insufficient|not enough|balance|credits|payment required|top up|quota/.test(text);
+}
+
+/**
+ * Turns a provider error into what the person sees. Customers never see the
+ * platform's own wallet or key problems as "your" problem; admins see the raw
+ * provider message so they can fix it.
+ */
+function providerErrorToHttp(err: unknown, isAdmin: boolean): HttpError {
+  const status = err instanceof PlatformError ? err.status : 502;
+  const raw = err instanceof Error ? err.message : "Platform submission failed";
+  if (isProviderWalletError(err)) {
+    console.error(`[provider-wallet] Higgsfield refused a render for lack of API balance: ${raw}`);
+    return new HttpError(
+      503,
+      isAdmin
+        ? `Higgsfield API wallet can't pay for this render: ${raw}. Top up the API balance at cloud.higgsfield.ai (separate from the Higgsfield web plan).`
+        : "Rendering is briefly paused while we top up capacity. You were not charged. Please try again in a few minutes."
+    );
+  }
+  if (status === 401 || status === 403) {
+    console.error(`[provider-key] Higgsfield rejected the platform API key (${status}): ${raw}`);
+    return new HttpError(
+      503,
+      isAdmin
+        ? `Higgsfield rejected the server API key (${status}): ${raw}. Check HF_CREDENTIALS on the server.`
+        : "Rendering is temporarily unavailable. You were not charged. Please try again shortly."
+    );
+  }
+  if (status === 429) {
+    return new HttpError(429, "Higgsfield is busy right now. You were not charged. Try again in a moment.");
+  }
+  if (status >= 400 && status < 500) {
+    // Validation problems with the request itself are useful to the person.
+    return new HttpError(400, `${raw} You were not charged.`);
+  }
+  return new HttpError(502, `Higgsfield could not start this render. You were not charged. (${raw})`);
+}
+
+const PROVIDER_WALLET_PAUSED_MESSAGE =
+  "Rendering is briefly paused while we top up capacity. You were not charged. Please try again in a few minutes.";
+
+/** Settle hooks that trip the provider-wallet breaker and alert the admins. */
+export function walletHooks(entities: { Logs?: any }): SettleHooks {
+  return {
+    onProviderWalletEmpty: (message) => recordProviderWalletEmpty(entities.Logs, message),
+  };
+}
+
+function resubmitterFor(credentials: { apiKey: string; baseUrl: string }) {
+  const client = createPlatformClient(credentials);
+  return (modelPath: string, body: Record<string, unknown>) =>
+    client.submit(modelPath, body);
+}
+
+/** Server-side resubmitter for the background job and other callers without a user key. */
+export function serverResubmitter() {
+  const apiKey = process.env.HF_CREDENTIALS?.trim();
+  if (!apiKey) return undefined;
+  const baseUrl = (process.env.HF_API_BASE_URL || DEFAULT_HF_BASE_URL).trim();
+  return resubmitterFor({ apiKey, baseUrl });
+}
+
+interface StartRenderInput {
+  path: string;
+  body: Record<string, unknown>;
+  credits: number;
+  providerUsd: number;
+  resolution: string;
+  prompt: string | null;
+  sourceVideoUrl: string;
+  referenceImageUrls: string[];
+}
+
+/**
+ * Charges the user (never admins), submits to Higgsfield, and records the task.
+ * If the submit fails the charge is refunded in the same request.
+ */
+async function startRender(
+  input: StartRenderInput,
+  context: { user?: { id: string } | null; entities: { User: any; VideoTask: any; Logs?: any } }
+): Promise<QueuedGeneration> {
+  const userId = context.user?.id;
+  if (!userId) {
+    throw new HttpError(401, "Please sign in or create an account to generate videos.");
+  }
+
+  let credentials: { apiKey: string; baseUrl: string };
+  try {
+    credentials = readServerCredentials(userId);
+  } catch {
+    console.error("[provider-key] HF_CREDENTIALS is not set on the server.");
+    throw new HttpError(503, "Rendering is temporarily unavailable. Please try again shortly.");
+  }
+
+  const dbUser = await context.entities.User.findUnique({
+    where: { id: userId },
+    select: { isAdmin: true },
+  });
+  // Owner wallet known empty: refuse BEFORE charging. Admins may still try, to check a top-up.
+  if (!dbUser?.isAdmin && (await providerWalletPaused(context.entities))) {
+    throw new HttpError(503, PROVIDER_WALLET_PAUSED_MESSAGE);
+  }
+
+  const taskId = randomUUID();
+  const providerCostCents = Math.round(input.providerUsd * 100);
+  const reserve = await reserveRenderCredits(context.entities.User, userId, input.credits, {
+    refType: "video_task",
+    refId: taskId,
+    providerCostCents,
+    note: input.path,
+  });
+  if (!reserve.ok) {
+    throw new HttpError(
+      402,
+      `Insufficient credits (${reserve.balance} available, ${input.credits} needed). Please subscribe to a plan or buy credits on the Pricing page to generate videos.`
+    );
+  }
+
+  let queued: QueuedGeneration;
+  try {
+    queued = await createPlatformClient(credentials).submit(input.path, input.body);
+  } catch (err: unknown) {
+    await refundCredits(context.entities.User, userId, reserve.charged, {
+      refType: "video_task",
+      refId: taskId,
+      note: `Provider refused submit: ${err instanceof Error ? err.message : String(err)}`,
+    });
+    throw providerErrorToHttp(err, reserve.isAdmin);
+  }
+
+  await context.entities.VideoTask.create({
+    data: {
+      id: taskId,
+      userId,
+      provider: "HIGGSFIELD",
+      model: input.path,
+      requestId: queued.requestId,
+      prompt: input.prompt,
+      sourceVideoUrl: input.sourceVideoUrl,
+      referenceImageUrls: input.referenceImageUrls,
+      resolution: input.resolution,
+      status: "PROCESSING",
+      creditCost: input.credits,
+      creditsCharged: reserve.charged,
+      attempts: 1,
+      requestBody: input.body,
+    },
+  });
+
+  return queued;
+}
+
 export const hfSubmitGeneration = async (
   plane: GenerationPlane,
   context: {
@@ -223,16 +403,6 @@ export const hfSubmitGeneration = async (
     );
   }
 
-  let credentials: { apiKey: string; baseUrl: string };
-  try {
-    credentials = readServerCredentials(context.user?.id);
-  } catch (err: unknown) {
-    throw new HttpError(
-      401,
-      err instanceof Error ? err.message : "Connect your Higgsfield API key"
-    );
-  }
-
   const resolution =
     typeof parsed.settings.resolution === "string"
       ? parsed.settings.resolution
@@ -245,179 +415,103 @@ export const hfSubmitGeneration = async (
     typeof parsed.settings.duration === "number"
       ? parsed.settings.duration
       : 5;
-  const requiredCredits = creditCostForResolution(
-    resolution,
-    variant,
-    durationSec
+
+  return startRender(
+    {
+      path,
+      body,
+      credits: creditCostForResolution(resolution, variant, durationSec),
+      providerUsd: providerUsdForRender(resolution, variant, durationSec),
+      resolution,
+      prompt: parsed.prompt.text.trim() || null,
+      sourceVideoUrl: urls(parsed, "source")[0] ?? urls(parsed, "video")[0] ?? "",
+      referenceImageUrls: [...urls(parsed, "reference"), ...urls(parsed, "start")],
+    },
+    context
   );
-  const activeUserId = context.user?.id;
-  if (!activeUserId) {
-    throw new HttpError(
-      401,
-      "Please sign in or create an account to generate videos."
-    );
-  }
-
-  const dbUser = await context.entities.User.findUnique({
-    where: { id: activeUserId },
-    select: { id: true, email: true, isAdmin: true, credits: true },
-  });
-  const isAdmin = Boolean(dbUser?.isAdmin);
-
-  const { count: reserved } = await context.entities.User.updateMany({
-    where: { id: activeUserId, credits: { gte: requiredCredits } },
-    data: { credits: { decrement: requiredCredits } },
-  });
-  if (reserved === 0 && !isAdmin) {
-    throw new HttpError(
-      402,
-      `Insufficient credits (${dbUser?.credits ?? 0} available, ${requiredCredits} needed). Please subscribe to a plan or buy credits on the Pricing page to generate videos.`
-    );
-  }
-
-  let queued: QueuedGeneration;
-  try {
-    queued = await createPlatformClient(credentials).submit(path, body);
-  } catch (err: unknown) {
-    if (activeUserId && reserved > 0) {
-      await context.entities.User.update({
-        where: { id: activeUserId },
-        data: { credits: { increment: requiredCredits } },
-      });
-    }
-    throw new HttpError(
-      err instanceof PlatformError ? err.status : 502,
-      err instanceof Error ? err.message : "Platform submission failed"
-    );
-  }
-
-  if (activeUserId) {
-    const sourceVideoUrl =
-      urls(parsed, "source")[0] ?? urls(parsed, "video")[0] ?? "";
-    const referenceImageUrls = [
-      ...urls(parsed, "reference"),
-      ...urls(parsed, "start"),
-    ];
-    await context.entities.VideoTask.create({
-      data: {
-        userId: activeUserId,
-        provider: "HIGGSFIELD",
-        model: path,
-        requestId: queued.requestId,
-        prompt: parsed.prompt.text.trim() || null,
-        sourceVideoUrl,
-        referenceImageUrls,
-        resolution,
-        status: "PROCESSING",
-        creditCost: requiredCredits,
-        creditsCharged: reserved > 0 ? requiredCredits : 0,
-      },
-    });
-  }
-
-  return queued;
 };
+
+/** Maps the platform client's status shape to a settle outcome. */
+function outcomeFromStatus(status: GenerationStatus): ProviderOutcome {
+  return higgsfieldOutcome({
+    status: status.status,
+    video: status.video,
+    images: status.images,
+    error: status.error,
+  });
+}
+
+/** What the studio sees for a task after the server has applied the provider status. */
+function clientStatusFor(task: VideoTask, requestId: string): StatusResult {
+  if (task.status === "COMPLETED" && task.outputVideoUrl) {
+    return { requestId, status: { status: "completed", requestId, video: { url: task.outputVideoUrl } } };
+  }
+  if (task.status === "FAILED") {
+    return {
+      requestId,
+      status: {
+        status: task.error === "Canceled" ? "canceled" : "failed",
+        requestId,
+        error: task.error ?? "Generation failed",
+      },
+    };
+  }
+  return { requestId, status: { status: "in_progress", requestId } };
+}
 
 export const hfGetGenerationStatuses = async (
   data: unknown,
   context: {
-    user?: { id: string } | null;
+    user?: { id: string; isAdmin?: boolean } | null;
     entities: {
       User: any;
       VideoTask: any;
+      Logs?: any;
     };
   }
 ): Promise<StatusResult[]> => {
   const requestIds = parseRequestIds(data);
-  const client = createPlatformClient(readServerCredentials(context.user?.id));
+  const credentials = readServerCredentials(context.user?.id);
+  const client = createPlatformClient(credentials);
+  const resubmit = resubmitterFor(credentials);
 
   return Promise.all(
     requestIds.map(async (requestId): Promise<StatusResult> => {
-      const existingTask = await context.entities.VideoTask.findUnique({
+      const task: VideoTask | null = await context.entities.VideoTask.findUnique({
         where: { requestId },
       });
-
-      // If the background worker already settled this task as COMPLETED, return it directly
-      if (
-        existingTask &&
-        existingTask.status === "COMPLETED" &&
-        existingTask.outputVideoUrl
-      ) {
-        return {
-          requestId,
-          status: {
-            status: "completed",
-            requestId,
-            video: { url: existingTask.outputVideoUrl },
-          },
-        };
+      if (task && context.user && task.userId !== context.user.id && !context.user.isAdmin) {
+        return { requestId, error: "Not found" };
+      }
+      if (task && task.status !== "PROCESSING") {
+        return clientStatusFor(task, requestId);
       }
 
       try {
-        const status = await client.status(requestId);
-        // Settle corresponding DB VideoTask if present
-        if (existingTask && existingTask.status === "PROCESSING") {
-          const videoUrl = status.video?.url;
-          if (status.status === "completed" && videoUrl) {
-            await context.entities.VideoTask.updateMany({
-              where: { id: existingTask.id, status: "PROCESSING" },
-              data: {
-                status: "COMPLETED",
-                outputVideoUrl: videoUrl,
-              },
-            });
-          } else if (
-            status.status === "failed" ||
-            status.status === "nsfw" ||
-            status.status === "canceled"
-          ) {
-            const transitioned = await context.entities.VideoTask.updateMany({
-              where: { id: existingTask.id, status: "PROCESSING" },
-              data: {
-                status: "FAILED",
-                error:
-                  status.status === "nsfw"
-                    ? "Blocked by the content filter"
-                    : status.status === "canceled"
-                      ? "Canceled"
-                      : typeof status.error === "string" && status.error.trim()
-                        ? status.error
-                        : "Generation failed",
-              },
-            });
-            if (transitioned.count > 0) {
-              await context.entities.User.update({
-                where: { id: existingTask.userId },
-                data: {
-                  credits: {
-                    increment:
-                      existingTask.creditsCharged ??
-                      creditCostForResolution(
-                        existingTask.resolution,
-                        existingTask.model
-                      ),
-                  },
-                },
-              });
-            }
-          }
+        const status = await client.status(task ? providerRequestIdOf(task) : requestId);
+        if (!task) return { requestId, status };
+        await settleVideoTask(
+          context.entities.VideoTask,
+          task,
+          outcomeFromStatus(status),
+          resubmit,
+          walletHooks(context.entities)
+        );
+        const fresh: VideoTask =
+          (await context.entities.VideoTask.findUnique({ where: { id: task.id } })) ?? task;
+        // A finished render: hand back the provider's own payload (videos and images).
+        if (fresh.status === "COMPLETED" && status.status === "completed") {
+          return { requestId, status: { ...status, requestId } };
         }
-        return { requestId, status };
+        return clientStatusFor(fresh, requestId);
       } catch (caught) {
-        // If the upstream poll had a transient network error (e.g. fetch failed / timeout)
-        // while the task is still processing, keep it in_progress rather than failing the client run.
+        // A transient upstream error (network, 5xx, 429) keeps the run in progress.
         const isTransient =
           !(caught instanceof PlatformError) ||
           caught.status >= 500 ||
           caught.status === 429;
-        if (isTransient && (!existingTask || existingTask.status === "PROCESSING")) {
-          return {
-            requestId,
-            status: {
-              status: "in_progress",
-              requestId,
-            },
-          };
+        if (isTransient && (!task || task.status === "PROCESSING")) {
+          return { requestId, status: { status: "in_progress", requestId } };
         }
         return {
           requestId,
@@ -431,7 +525,7 @@ export const hfGetGenerationStatuses = async (
 export const hfCancelGeneration = async (
   data: unknown,
   context: {
-    user?: { id: string } | null;
+    user?: { id: string; isAdmin?: boolean } | null;
     entities: {
       User: any;
       VideoTask: any;
@@ -439,33 +533,80 @@ export const hfCancelGeneration = async (
   }
 ): Promise<void> => {
   const [requestId] = parseRequestIds(data);
-  const client = createPlatformClient(readServerCredentials(context.user?.id));
-  await client.cancel(requestId!);
-
-  const task = await context.entities.VideoTask.findUnique({
+  const task: VideoTask | null = await context.entities.VideoTask.findUnique({
     where: { requestId: requestId! },
   });
-  if (task && task.status === "PROCESSING") {
-    const transitioned = await context.entities.VideoTask.updateMany({
-      where: { id: task.id, status: "PROCESSING" },
-      data: {
-        status: "FAILED",
-        error: "Canceled",
-      },
-    });
-    if (transitioned.count > 0) {
-      await context.entities.User.update({
-        where: { id: task.userId },
-        data: {
-          credits: {
-            increment:
-              task.creditsCharged ??
-              creditCostForResolution(task.resolution, task.model),
-          },
-        },
-      });
-    }
+  if (task && context.user && task.userId !== context.user.id && !context.user.isAdmin) {
+    throw new HttpError(403, "Forbidden");
   }
+  const client = createPlatformClient(readServerCredentials(context.user?.id));
+  await client.cancel(task ? providerRequestIdOf(task) : requestId!).catch((err: unknown) => {
+    // Running renders can't be canceled upstream; the refund below still applies.
+    console.warn(`[hfCancelGeneration] Provider cancel failed for ${requestId}:`, err);
+  });
+  if (task && task.status === "PROCESSING") {
+    await failVideoTaskAndRefund(context.entities.VideoTask, task, "Canceled");
+  }
+};
+
+/**
+ * "Try again" on a failed render. The failed attempt was already refunded, so
+ * this is a normal new render with the exact same settings and inputs.
+ */
+export const retryVideoTask = async (
+  args: { requestId?: unknown },
+  context: { user?: { id: string; isAdmin?: boolean } | null; entities: { User: any; VideoTask: any } }
+): Promise<QueuedGeneration> => {
+  if (!context.user?.id) throw new HttpError(401, "Authentication required");
+  const requestId = typeof args?.requestId === "string" ? args.requestId : "";
+  if (!requestId) throw new HttpError(400, "Missing request id");
+  const task: VideoTask | null = await context.entities.VideoTask.findUnique({ where: { requestId } });
+  if (!task || (task.userId !== context.user.id && !context.user.isAdmin)) {
+    throw new HttpError(404, "Render not found.");
+  }
+  if (task.status !== "FAILED") {
+    throw new HttpError(409, "Only failed renders can be retried.");
+  }
+  const body = task.requestBody;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new HttpError(409, "This render is too old to retry automatically. Start it again from the studio.");
+  }
+  const durationSec = typeof (body as any).duration === "number" ? (body as any).duration : 5;
+  return startRender(
+    {
+      path: task.model,
+      body: body as Record<string, unknown>,
+      credits: task.creditCost ?? creditCostForResolution(task.resolution, task.model, durationSec),
+      providerUsd: providerUsdForRender(task.resolution, task.model, durationSec),
+      resolution: task.resolution,
+      prompt: task.prompt,
+      sourceVideoUrl: task.sourceVideoUrl,
+      referenceImageUrls: task.referenceImageUrls,
+    },
+    context
+  );
+};
+
+/** Live balance for the studio header. Cheap; polled while renders run. */
+export const getCreditBalance = async (
+  _args: void,
+  context: { user?: { id: string } | null; entities: { User: any; VideoTask: any } }
+): Promise<{ credits: number; isAdmin: boolean; rendering: number }> => {
+  if (!context.user?.id) return { credits: 0, isAdmin: false, rendering: 0 };
+  const [user, rendering] = await Promise.all([
+    context.entities.User.findUnique({
+      where: { id: context.user.id },
+      select: { credits: true, isAdmin: true },
+    }),
+    context.entities.VideoTask.count({
+      where: { userId: context.user.id, status: "PROCESSING" },
+    }),
+  ]);
+  return {
+    credits: user?.credits ?? 0,
+    isAdmin: Boolean(user?.isAdmin),
+    rendering,
+  };
 };
 
 // ============================================================================
@@ -567,7 +708,12 @@ export const getVideoTaskStatus = async (
   if (timeSinceLastUpdateMs < 10000) {
     return task;
   }
-  return await syncVideoTaskStatus(task, context.entities);
+  return await syncVideoTaskStatus(
+    task,
+    context.entities,
+    serverResubmitter(),
+    walletHooks(context.entities)
+  );
 };
 
 export const getUserVideoTasks = async (
@@ -703,12 +849,6 @@ export const submitLongVideoGenjutsu = async (
     variant,
   });
 
-  const dbUser = await context.entities.User.findUnique({
-    where: { id: activeUserId },
-    select: { id: true, isAdmin: true, credits: true },
-  });
-  const isAdmin = Boolean(dbUser?.isAdmin);
-
   // Preview-first only makes sense with more than one piece. It charges piece 1 now
   // and the rest when the user approves (see approveLongVideoPreview).
   const previewFirst = Boolean(args.previewFirst) && plan.segmentCount > 1;
@@ -716,24 +856,39 @@ export const submitLongVideoGenjutsu = async (
     ? segmentCredits(plan.segments[0]!.durationSec, resolution, variant)
     : plan.credits;
 
-  const { count: reserved } = await context.entities.User.updateMany({
-    where: { id: activeUserId, credits: { gte: upfrontCredits } },
-    data: { credits: { decrement: upfrontCredits } },
+  const dbUser = await context.entities.User.findUnique({
+    where: { id: activeUserId },
+    select: { isAdmin: true },
   });
+  if (!dbUser?.isAdmin && (await providerWalletPaused(context.entities))) {
+    throw new HttpError(503, PROVIDER_WALLET_PAUSED_MESSAGE);
+  }
 
-  if (reserved === 0 && !isAdmin) {
+  const jobId = randomUUID();
+  const reserve = await reserveRenderCredits(context.entities.User, activeUserId, upfrontCredits, {
+    refType: "long_video_job",
+    refId: jobId,
+    providerCostCents: Math.round(
+      (previewFirst
+        ? creditsToProviderCents(upfrontCredits) / 100
+        : plan.totalUsd) * 100
+    ),
+    note: `genjutsu-${variant} ${resolution} ${plan.totalDurationSec}s`,
+  });
+  if (!reserve.ok) {
     throw new HttpError(
       402,
-      `Insufficient credits (${dbUser?.credits ?? 0} available, ${upfrontCredits} needed for ${previewFirst ? "the preview clip" : `${plan.segmentCount} clip${plan.segmentCount === 1 ? "" : "s"}`}). Please upgrade or buy credits to process this video.`
+      `Insufficient credits (${reserve.balance} available, ${upfrontCredits} needed for ${previewFirst ? "the preview clip" : `${plan.segmentCount} clip${plan.segmentCount === 1 ? "" : "s"}`}). Please upgrade or buy credits to process this video.`
     );
   }
 
-  const chargedCredits = reserved > 0 ? upfrontCredits : 0;
+  const chargedCredits = reserve.charged;
 
   let createdJob: LongVideoJob;
   try {
     createdJob = await context.entities.LongVideoJob.create({
       data: {
+        id: jobId,
         userId: activeUserId,
         status: "SPLITTING",
         variant,
@@ -759,12 +914,11 @@ export const submitLongVideoGenjutsu = async (
       },
     });
   } catch (err: unknown) {
-    if (chargedCredits > 0) {
-      await context.entities.User.update({
-        where: { id: activeUserId },
-        data: { credits: { increment: chargedCredits } },
-      });
-    }
+    await refundCredits(context.entities.User, activeUserId, chargedCredits, {
+      refType: "long_video_job",
+      refId: jobId,
+      note: "Could not create the job",
+    });
     throw new HttpError(
       500,
       err instanceof Error ? err.message : "Failed to initialize long video job."
@@ -850,27 +1004,26 @@ export const submitSeedanceVideo = async (
     throw new HttpError(503, "Seedance is temporarily unavailable. Please try again later.");
   }
 
-  const dbUser = await context.entities.User.findUnique({
-    where: { id: activeUserId },
-    select: { id: true, isAdmin: true, credits: true },
+  const jobId = randomUUID();
+  const reserve = await reserveRenderCredits(context.entities.User, activeUserId, plan.credits, {
+    refType: "long_video_job",
+    refId: jobId,
+    providerCostCents: Math.round(plan.usd * 100),
+    note: `seedance ${plan.resolution} ${plan.totalDurationSec}s`,
   });
-  const isAdmin = Boolean(dbUser?.isAdmin);
-  const { count: reserved } = await context.entities.User.updateMany({
-    where: { id: activeUserId, credits: { gte: plan.credits } },
-    data: { credits: { decrement: plan.credits } },
-  });
-  if (reserved === 0 && !isAdmin) {
+  if (!reserve.ok) {
     throw new HttpError(
       402,
-      `Insufficient credits (${dbUser?.credits ?? 0} available, ${plan.credits} needed). Please upgrade or buy credits.`
+      `Insufficient credits (${reserve.balance} available, ${plan.credits} needed). Please upgrade or buy credits.`
     );
   }
-  const chargedCredits = reserved > 0 ? plan.credits : 0;
+  const chargedCredits = reserve.charged;
 
   let createdJob: LongVideoJob;
   try {
     createdJob = await context.entities.LongVideoJob.create({
       data: {
+        id: jobId,
         userId: activeUserId,
         status: "PROCESSING_CLIPS",
         variant: SEEDANCE_VARIANT,
@@ -895,12 +1048,11 @@ export const submitSeedanceVideo = async (
       },
     });
   } catch (err: unknown) {
-    if (chargedCredits > 0) {
-      await context.entities.User.update({
-        where: { id: activeUserId },
-        data: { credits: { increment: chargedCredits } },
-      });
-    }
+    await refundCredits(context.entities.User, activeUserId, chargedCredits, {
+      refType: "long_video_job",
+      refId: jobId,
+      note: "Could not create the job",
+    });
     throw new HttpError(
       500,
       err instanceof Error ? err.message : "Failed to start the Seedance video."
@@ -1093,6 +1245,45 @@ async function remainingPreviewCredits(job: any, context: any): Promise<number> 
 }
 
 /**
+ * "Try again" on a failed long video or Seedance video: starts a new job with
+ * the same inputs. The failed job was already refunded, so this is charged
+ * like any new video.
+ */
+export const retryLongVideoJob = async (
+  { jobId }: { jobId: string },
+  context: any
+): Promise<LongVideoJobSummary> => {
+  const job = await loadOwnedLongVideoJob(jobId, context);
+  if (job.status !== "FAILED") {
+    throw new HttpError(409, "Only failed videos can be retried.");
+  }
+  if (job.variant === SEEDANCE_VARIANT) {
+    return submitSeedanceVideo(
+      {
+        prompt: job.prompt ?? "",
+        totalDurationSec: job.totalDurationSec,
+        resolution: job.resolution as "480p" | "720p" | "1080p",
+        aspectRatio: job.aspectRatio ?? undefined,
+      },
+      context
+    );
+  }
+  return submitLongVideoGenjutsu(
+    {
+      sourceVideoUrl: job.sourceVideoUrl,
+      referenceImageUrls: job.referenceImageUrls,
+      prompt: job.prompt ?? undefined,
+      resolution: job.resolution as "480p" | "720p" | "1080p",
+      variant: job.variant === "pro" ? "pro" : "light",
+      trimStartSec: job.trimStartSec,
+      totalDurationSec: job.totalDurationSec,
+      previewFirst: job.previewFirst,
+    },
+    context
+  );
+};
+
+/**
  * Approves a preview-first long video: charges the remaining pieces and renders them.
  */
 export const approveLongVideoPreview = async (
@@ -1115,21 +1306,19 @@ export const approveLongVideoPreview = async (
   }
 
   const remaining = await remainingPreviewCredits(job, context);
-  const dbUser = await context.entities.User.findUnique({
-    where: { id: context.user.id },
-    select: { credits: true, isAdmin: true },
+  const reserve = await reserveRenderCredits(context.entities.User, context.user.id, remaining, {
+    refType: "long_video_job",
+    refId: job.id,
+    providerCostCents: creditsToProviderCents(remaining),
+    note: "Approved the rest of a preview-first video",
   });
-  const { count: reserved } = await context.entities.User.updateMany({
-    where: { id: context.user.id, credits: { gte: remaining } },
-    data: { credits: { decrement: remaining } },
-  });
-  if (reserved === 0 && !dbUser?.isAdmin) {
+  if (!reserve.ok) {
     throw new HttpError(
       402,
-      `Insufficient credits (${dbUser?.credits ?? 0} available, ${remaining} needed for the rest of this video). Top up to continue, or keep the preview.`
+      `Insufficient credits (${reserve.balance} available, ${remaining} needed for the rest of this video). Top up to continue, or keep the preview.`
     );
   }
-  const charged = reserved > 0 ? remaining : 0;
+  const charged = reserve.charged;
 
   try {
     // Record the charge first so a later failure refunds preview + remainder together.
@@ -1152,12 +1341,11 @@ export const approveLongVideoPreview = async (
         creditCost: { decrement: charged },
       },
     });
-    if (charged > 0) {
-      await context.entities.User.update({
-        where: { id: context.user.id },
-        data: { credits: { increment: charged } },
-      });
-    }
+    await refundCredits(context.entities.User, context.user.id, charged, {
+      refType: "long_video_job",
+      refId: job.id,
+      note: "Could not start the rest of the video",
+    });
     throw new HttpError(
       502,
       err instanceof Error ? err.message : "Could not start the rest of the video."
