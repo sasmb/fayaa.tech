@@ -1,8 +1,9 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import express from "express";
 import { env, type MiddlewareConfigFn } from "wasp/server";
 import type { PaymentsWebhook } from "wasp/server/api";
+import { flutterwaveApi } from "./flutterwaveApi";
 import { fulfillTransaction, handleSubscriptionCancelled } from "./fulfillment";
+import { isValidHash } from "./webhookHash";
 
 /** All providers share one webhook URL, and Stripe and Paddle need the raw body. */
 export const flutterwaveMiddlewareConfigFn: MiddlewareConfigFn = (
@@ -43,6 +44,7 @@ export const flutterwaveWebhook: PaymentsWebhook = async (
         const result = await fulfillTransaction(
           transactionId,
           context.entities,
+          flutterwaveApi,
         );
         if (result.status === "rejected") {
           console.error(
@@ -54,7 +56,12 @@ export const flutterwaveWebhook: PaymentsWebhook = async (
       const email = payload.data?.customer?.email;
       const planId = Number(payload.data?.plan?.id);
       if (typeof email === "string" && Number.isSafeInteger(planId)) {
-        await handleSubscriptionCancelled(email, planId, context.entities);
+        await handleSubscriptionCancelled(
+          email,
+          planId,
+          context.entities,
+          flutterwaveApi,
+        );
       }
     }
     return response.status(200).json({ received: true });
@@ -63,13 +70,3 @@ export const flutterwaveWebhook: PaymentsWebhook = async (
     return response.status(500).json({ error: "Error processing webhook" });
   }
 };
-
-/** Constant-time comparison. Never valid while no secret is configured. */
-export function isValidHash(
-  received: string | undefined,
-  secret: string,
-): boolean {
-  if (!received || !secret) return false;
-  const digest = (value: string) => createHash("sha256").update(value).digest();
-  return timingSafeEqual(digest(received), digest(secret));
-}

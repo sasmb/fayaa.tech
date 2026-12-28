@@ -90,7 +90,9 @@ function describe(view: View): { heading: string; body: string } {
     case "done":
       return {
         heading: "Payment successful",
-        body: `Your balance is now ${view.credits.toLocaleString("en-US")} credits.`,
+        body: `Your balance is now ${view.credits.toLocaleString(
+          "en-US",
+        )} credits.`,
       };
     case "slow":
       return {

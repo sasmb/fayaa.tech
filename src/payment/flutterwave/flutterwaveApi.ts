@@ -1,4 +1,5 @@
 import { env } from "wasp/server";
+import { normalizeEmail } from "./email";
 
 /**
  * Client for the few Flutterwave v3 endpoints we use. v3 is the version with
@@ -60,7 +61,9 @@ async function request<T>(
   } | null;
   if (!response.ok || json?.status !== "success" || json.data == null) {
     throw new Error(
-      `Flutterwave ${method} ${path.split("?")[0]} failed (${response.status}): ${json?.message ?? "no message"}`,
+      `Flutterwave ${method} ${path.split("?")[0]} failed (${
+        response.status
+      }): ${json?.message ?? "no message"}`,
     );
   }
   return json.data;
@@ -146,14 +149,6 @@ async function listActiveSubscriptions(
 
 async function cancelSubscription(id: number): Promise<void> {
   await request("PUT", `/subscriptions/${id}/cancel`);
-}
-
-/** Lower-cases, and drops the "ravesb_<hash>_" prefix Flutterwave adds in test mode. */
-export function normalizeEmail(email: string | null | undefined): string {
-  return (email ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/^ravesb_[0-9a-z]+_/, "");
 }
 
 export const flutterwaveApi = {

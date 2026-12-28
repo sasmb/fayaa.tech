@@ -31,7 +31,10 @@ export function localPrice(usd: number, pricing: CheckoutPricing): number {
   return Math.ceil(hundreds) * NGN_ROUNDING;
 }
 
-export function formatLocalPrice(usd: number, pricing: CheckoutPricing): string {
+export function formatLocalPrice(
+  usd: number,
+  pricing: CheckoutPricing,
+): string {
   const symbol = pricing.currency === "NGN" ? "₦" : "$";
   return `${symbol}${localPrice(usd, pricing).toLocaleString("en-US")}`;
 }

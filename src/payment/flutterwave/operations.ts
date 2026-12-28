@@ -53,10 +53,12 @@ export const confirmFlutterwavePayment: ConfirmFlutterwavePayment<
     throw new HttpError(404, "Checkout not found.");
   }
 
-  const result = await fulfillTransaction(transactionId, context.entities, {
-    userId: context.user.id,
-    txRef,
-  });
+  const result = await fulfillTransaction(
+    transactionId,
+    context.entities,
+    flutterwaveApi,
+    { userId: context.user.id, txRef },
+  );
   if (result.status === "rejected") {
     console.error(
       `[flutterwave] Transaction ${transactionId} not granted: ${result.reason}`,

@@ -1,17 +1,16 @@
 import type { FlutterwaveCheckout } from "wasp/entities";
 import type { PrismaClient } from "wasp/server";
 import { seedanceLaunchBonusCredits } from "../../marketing/seedanceLaunch";
-import {
-  parsePaymentPlanId,
-  paymentPlans,
-  SubscriptionStatus,
-} from "../plans";
+import { parsePaymentPlanId, paymentPlans, SubscriptionStatus } from "../plans";
 import { creditsPerPayment } from "../prices";
-import {
-  flutterwaveApi,
-  type FlutterwaveTransaction,
-  normalizeEmail,
-} from "./flutterwaveApi";
+import { normalizeEmail } from "./email";
+import type { flutterwaveApi, FlutterwaveTransaction } from "./flutterwaveApi";
+
+/** Passed in, so this module has no server-only imports and can be unit tested. */
+type FlutterwaveApi = Pick<
+  typeof flutterwaveApi,
+  "verifyTransaction" | "listActiveSubscriptions"
+>;
 
 export interface FulfillmentEntities {
   User: PrismaClient["user"];
@@ -37,10 +36,11 @@ export type FulfillmentResult =
 export async function fulfillTransaction(
   transactionId: number,
   entities: FulfillmentEntities,
+  api: FlutterwaveApi,
   /** Set by the return page: only this user's own checkout may be confirmed. */
   owner?: { userId: string; txRef: string },
 ): Promise<FulfillmentResult> {
-  const transaction = await flutterwaveApi.verifyTransaction(transactionId);
+  const transaction = await api.verifyTransaction(transactionId);
 
   if (owner && transaction.tx_ref !== owner.txRef) {
     return { status: "rejected", reason: "Transaction reference mismatch" };
@@ -160,6 +160,7 @@ export async function handleSubscriptionCancelled(
   customerEmail: string,
   flutterwavePlanId: number,
   entities: FulfillmentEntities,
+  api: FlutterwaveApi,
 ): Promise<void> {
   const email = normalizeEmail(customerEmail);
   const checkout = await entities.FlutterwaveCheckout.findFirst({
@@ -168,7 +169,7 @@ export async function handleSubscriptionCancelled(
   });
   if (!checkout) return;
   // The event can be late: ignore it if the customer has since resubscribed.
-  const active = await flutterwaveApi.listActiveSubscriptions(email);
+  const active = await api.listActiveSubscriptions(email);
   if (active.some((s) => Number(s.plan) === flutterwavePlanId)) return;
   await endSubscription(checkout, entities.User);
 }

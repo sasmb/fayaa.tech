@@ -1,12 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("wasp/server", () => ({
-  env: { FLUTTERWAVE_SECRET_KEY: "FLWSECK_TEST-x" },
-}));
-
-import { normalizeEmail } from "./flutterwaveApi";
+import { describe, expect, it, vi } from "vitest";
+import { normalizeEmail } from "./email";
 import { fulfillTransaction, handleSubscriptionCancelled } from "./fulfillment";
-import { isValidHash } from "./webhook";
+import { isValidHash } from "./webhookHash";
 
 const PAID_AT = "2027-01-05T10:00:00.000Z";
 
@@ -93,21 +88,17 @@ function fakeEntities(checkouts: (typeof packCheckout)[]) {
   return { entities: entities as any, user, payments };
 }
 
-function flutterwaveReturns(data: unknown) {
-  vi.mocked(fetch).mockImplementation(
-    async () => new Response(JSON.stringify({ status: "success", data })),
-  );
-}
-
-beforeEach(() => vi.stubGlobal("fetch", vi.fn()));
-afterEach(() => vi.unstubAllGlobals());
+const api = {
+  verifyTransaction: vi.fn(),
+  listActiveSubscriptions: vi.fn(),
+};
 
 describe("Flutterwave payments", () => {
   it("grants a paid credit pack once, however often it is delivered", async () => {
     const { entities, user, payments } = fakeEntities([{ ...packCheckout }]);
-    flutterwaveReturns(packPayment);
-    const first = await fulfillTransaction(900, entities);
-    const second = await fulfillTransaction(900, entities);
+    api.verifyTransaction.mockResolvedValue(packPayment);
+    const first = await fulfillTransaction(900, entities, api);
+    const second = await fulfillTransaction(900, entities, api);
     expect([first.status, second.status]).toEqual(["fulfilled", "fulfilled"]);
     expect(user.credits).toBe(30 + 360);
     expect(payments).toEqual([
@@ -129,18 +120,18 @@ describe("Flutterwave payments", () => {
     ["pending", { status: "pending" }, "pending"],
   ])("grants nothing when %s", async (_name, change, status) => {
     const { entities, user } = fakeEntities([{ ...packCheckout }]);
-    flutterwaveReturns({ ...packPayment, ...change });
-    expect((await fulfillTransaction(900, entities)).status).toBe(status);
+    api.verifyTransaction.mockResolvedValue({ ...packPayment, ...change });
+    expect((await fulfillTransaction(900, entities, api)).status).toBe(status);
     expect(user.credits).toBe(30);
   });
 
   it("won't confirm someone else's checkout from the return page", async () => {
     const { entities, user } = fakeEntities([{ ...packCheckout }]);
-    flutterwaveReturns(packPayment);
+    api.verifyTransaction.mockResolvedValue(packPayment);
     const asOther = { userId: "u2", txRef: "fayaa_1" };
     const wrongRef = { userId: "u1", txRef: "fayaa_9" };
     for (const owner of [asOther, wrongRef]) {
-      expect((await fulfillTransaction(900, entities, owner)).status).toBe(
+      expect((await fulfillTransaction(900, entities, api, owner)).status).toBe(
         "rejected",
       );
     }
@@ -159,15 +150,15 @@ describe("Flutterwave payments", () => {
       amount: 73500,
       payment_type: "card",
     };
-    flutterwaveReturns(payment);
-    await fulfillTransaction(900, entities);
+    api.verifyTransaction.mockResolvedValue(payment);
+    await fulfillTransaction(900, entities, api);
     expect(user).toMatchObject({
       credits: 30 + 1470,
       subscriptionPlan: "plus_monthly",
       subscriptionStatus: "active",
     });
-    flutterwaveReturns({ ...payment, id: 901, ...change });
-    await fulfillTransaction(901, entities);
+    api.verifyTransaction.mockResolvedValue({ ...payment, id: 901, ...change });
+    await fulfillTransaction(901, entities, api);
     expect(user.credits).toBe(30 + 1470 * 2);
   });
 
@@ -177,7 +168,7 @@ describe("Flutterwave payments", () => {
     ]);
     user.subscriptionPlan = "plus_monthly";
     user.subscriptionStatus = "active";
-    flutterwaveReturns([
+    api.listActiveSubscriptions.mockResolvedValue([
       {
         id: 5,
         plan: 77,
@@ -185,10 +176,10 @@ describe("Flutterwave payments", () => {
         customer: { customer_email: "ada@example.com" },
       },
     ]);
-    await handleSubscriptionCancelled("Ada@example.com", 77, entities);
+    await handleSubscriptionCancelled("Ada@example.com", 77, entities, api);
     expect(user.subscriptionStatus).toBe("active");
-    flutterwaveReturns([]);
-    await handleSubscriptionCancelled("Ada@example.com", 77, entities);
+    api.listActiveSubscriptions.mockResolvedValue([]);
+    await handleSubscriptionCancelled("Ada@example.com", 77, entities, api);
     expect(user.subscriptionStatus).toBe("deleted");
   });
 });
