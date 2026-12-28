@@ -1048,9 +1048,6 @@ export function GenjutsuWorkbench({
           >
             <Rocket className="size-3.5 text-fy-accent" />
             <span>Upgrade</span>
-            <span className=" -bottom-2 left-1/2 -translate-x-1/2 absolute rounded-full bg-fy-rose px-1.5 py-0.2 text-[8px] font-extrabold tracking-wider text-white uppercase shadow">
-              SAVE 20%
-            </span>
           </Link>
 
           <span

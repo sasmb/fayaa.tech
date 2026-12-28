@@ -21,7 +21,7 @@ export const paymentPlanCards: Partial<Record<PaymentPlanId, PaymentPlanCard>> =
     description: "For active video creators, choreographers & UGC marketers",
     features: [
       "1,470 Monthly Credits ($49/mo)",
-      "Full Genjutsu Light (6 creds/s) & Pro (12 creds/s) access",
+      "Full Genjutsu Light & Pro access",
       "Up to 4 Reference Images (Face & Garment lock)",
       "4 Concurrent GPU generation slots",
       "FAYAA MCP for Claude, ChatGPT & Cursor",
@@ -34,11 +34,10 @@ export const paymentPlanCards: Partial<Record<PaymentPlanId, PaymentPlanCard>> =
     description: "For viral studios, agencies & high-volume production",
     features: [
       "3,900 Monthly Credits ($129/mo)",
-      "Lowest cost per credit across entire platform",
       "8 Concurrent GPU generation slots",
       "Ultra-priority GPU queue (instant dispatch)",
       "Full Genjutsu Light & Pro Master Recast",
-      "FAYAA MCP for Claude, ChatGPT & Cursor, plus API keys",
+      "FAYAA MCP for Claude, ChatGPT & Cursor",
       "Full commercial monetization license",
     ],
   },
