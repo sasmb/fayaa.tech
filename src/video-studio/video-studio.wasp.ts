@@ -61,6 +61,6 @@ export const videoStudioSpec: Spec = [
     schedule: {
       cron: "* * * * *", // Runs every minute to poll in-progress video tasks
     },
-    entities: ["User", "VideoTask", "LongVideoJob", "LongVideoSegment", "Logs"],
+    entities: ["User", "VideoTask", "LongVideoJob", "LongVideoSegment", "Logs", "AiInfluencer"],
   }),
 ];

@@ -6,6 +6,7 @@ import { createMuapiClient, warnOnLowMuapiBalance } from "./muapi";
 import { SEEDANCE_VARIANT } from "./seedancePlanning";
 import { syncSeedanceJob } from "./seedanceProcessor";
 import { syncVideoTaskStatus } from "./taskSync";
+import { syncProcessingInfluencers } from "../influencer/operations";
 
 /**
  * Lightweight Wasp background job (PgBoss worker) that periodically checks
@@ -28,6 +29,8 @@ export const checkVideoTasksJob: CheckVideoTasksJob<never, void> = async (
       },
       take: 25,
     });
+
+    await syncInfluencerRenders(context);
 
     if (processingTasks.length === 0) {
       return;
@@ -119,3 +122,20 @@ export const checkVideoTasksJob: CheckVideoTasksJob<never, void> = async (
     }
   }
 };
+
+/** Settles AI Influencer sheets whose tab was closed before they finished. */
+async function syncInfluencerRenders(context: any): Promise<void> {
+  const apiKey = process.env.HF_CREDENTIALS?.trim();
+  if (!apiKey) return;
+  try {
+    const rows = await context.entities.AiInfluencer.findMany({
+      where: { status: "PROCESSING" },
+      orderBy: { createdAt: "asc" },
+      take: 25,
+    });
+    const baseUrl = (process.env.HF_API_BASE_URL || "https://api.higgsfield.ai").replace(/\/+$/, "");
+    await syncProcessingInfluencers(rows, context.entities, { apiKey, baseUrl });
+  } catch (error) {
+    console.error("[checkVideoTasksJob] AI Influencer sync failed:", error);
+  }
+}

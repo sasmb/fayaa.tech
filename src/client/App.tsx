@@ -36,7 +36,8 @@ export function App() {
       location.pathname === routes.LoginRoute.to ||
       location.pathname === routes.SignupRoute.to ||
       location.pathname.startsWith("/studio") ||
-      location.pathname.startsWith("/account")
+      location.pathname.startsWith("/account") ||
+      location.pathname.startsWith("/influencer")
     );
   }, [location]);
 

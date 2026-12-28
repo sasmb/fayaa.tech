@@ -35,6 +35,7 @@ model User {
   files                     File[]
   videoTasks                VideoTask[]
   longVideoJobs             LongVideoJob[]
+  aiInfluencers             AiInfluencer[]
   payments                  Payment[]
   mcpAuthorizationCodes     McpAuthorizationCode[]
   mcpTokens                 McpToken[]
@@ -307,4 +308,37 @@ model McpToken {
   revokedAt        DateTime?
 
   @@index([userId])
+}
+
+// One AI Influencer character: the builder design plus the Soul character
+// sheets made from it. Each "Generate" or "New take" is its own row, so a
+// character's history stays put when the user tries variations.
+model AiInfluencer {
+  id                 String    @id @default(uuid())
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId             String
+
+  name               String
+  design             Json      // InfluencerDesign: species, level, traits, brief
+  prompt             String    // the composed sheet prompt sent to the model
+  seed               Int
+  resolution         String    @default("720p") // "720p" | "1080p"
+  batchSize          Int       @default(1)      // 1 | 4
+  referenceImageUrl  String?   // optional face reference that guides the look
+
+  model              String    // platform path, e.g. "higgsfield-ai/soul/standard"
+  requestId          String?   @unique
+  status             String    @default("PROCESSING") // "PROCESSING" | "COMPLETED" | "FAILED"
+  error              String?
+  sheetUrls          String[]  // finished sheets, copied to our storage when possible
+  selectedSheetUrl   String?   // the sheet the user picked as this character
+
+  creditCost         Int
+  creditsCharged     Int       @default(0)
+
+  @@index([userId, createdAt])
+  @@index([status])
 }

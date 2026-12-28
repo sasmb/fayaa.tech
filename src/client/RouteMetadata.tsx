@@ -84,6 +84,13 @@ export const ROUTE_METADATA: Record<string, RouteMetadataEntry> = {
     description: "Verify the email address for your FAYAA account.",
     robots: "noindex,follow",
   },
+  "/influencer": {
+    path: "/influencer",
+    title: "AI Influencer | FAYAA",
+    description: "Design a consistent AI influencer and save their character sheet.",
+    robots: "noindex,nofollow",
+    canonical: false,
+  },
   "/account": {
     path: "/account",
     title: "Your account | FAYAA",

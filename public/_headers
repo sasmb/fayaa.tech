@@ -19,6 +19,9 @@
 /account
   X-Robots-Tag: noindex, nofollow
 
+/influencer
+  X-Robots-Tag: noindex, nofollow
+
 /checkout
   X-Robots-Tag: noindex, nofollow
 

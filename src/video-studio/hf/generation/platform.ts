@@ -104,6 +104,18 @@ export function createPlatformClient(options: PlatformClientOptions) {
         await send("GET", `/requests/${encodeURIComponent(requestId)}/status`)
       )
     },
+    /**
+     * Price in USD that the platform would charge for this exact request
+     * (POST /estimate/{model}), or null when it gives no usable number.
+     */
+    async estimate(
+      model: string,
+      input: Record<string, unknown>
+    ): Promise<number | null> {
+      if (!isModelId(model))
+        throw new PlatformError(400, { detail: "Invalid model" })
+      return parseEstimateUsd(await send("POST", `/estimate/${model}`, input))
+    },
     /** Queued requests only; the platform answers 202 and the status turns "canceled". */
     async cancel(requestId: string): Promise<void> {
       if (!requestId)
@@ -115,6 +127,15 @@ export function createPlatformClient(options: PlatformClientOptions) {
       )
     },
   }
+}
+
+/** Reads `{"usd": "0.094"}` (string or number) from an estimate response. */
+export function parseEstimateUsd(payload: unknown): number | null {
+  const usd = asRecord(payload).usd
+  const value = typeof usd === "string" ? Number(usd) : usd
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : null
 }
 
 function mapQueued(payload: unknown): QueuedGeneration {

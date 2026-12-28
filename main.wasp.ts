@@ -25,6 +25,7 @@ import { videoStudioSpec } from "./src/video-studio/video-studio.wasp";
 import { legalSpec } from "./src/legal/legal.wasp";
 import { marketingSpec } from "./src/marketing/marketing.wasp";
 import { mcpSpec } from "./src/mcp/mcp.wasp";
+import { influencerSpec } from "./src/influencer/influencer.wasp";
 
 export default app({
   name: "FayaaAI",
@@ -64,5 +65,6 @@ export default app({
     legalSpec,
     marketingSpec,
     mcpSpec,
+    influencerSpec,
   ],
 });
