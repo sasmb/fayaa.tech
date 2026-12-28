@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react"
 import { login, useAuth } from "wasp/client/auth"
+import { useLiveCredits } from "../../../../credits/useLiveCredits"
 import {
   generateCheckoutSession,
   getCustomerPortalUrl,
@@ -185,6 +186,7 @@ export function StudioSubscriptionPanel({
   onBackToStudio,
 }: StudioSubscriptionPanelProps) {
   const { data: user } = useAuth()
+  const liveCredits = useLiveCredits(Boolean(user), user?.credits ?? 0)
   const navigate = useNavigate()
 
   // Controls state matching Screenshots 1-6
@@ -381,7 +383,7 @@ export function StudioSubscriptionPanel({
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-fy-accent/30 bg-fy-accent/10 px-2.5 text-xs font-bold text-fy-accent"
               >
                 <Coins className="size-3.5" />
-                <span>{user.credits.toLocaleString("en-US")} cr</span>
+                <span>{liveCredits.toLocaleString("en-US")} cr</span>
               </div>
 
               <button
@@ -460,7 +462,7 @@ export function StudioSubscriptionPanel({
               <span className="text-zinc-300">
                 Balance:{" "}
                 <strong className="text-white">
-                  {user.credits.toLocaleString("en-US")} credits
+                  {liveCredits.toLocaleString("en-US")} credits
                 </strong>
               </span>
             </div>

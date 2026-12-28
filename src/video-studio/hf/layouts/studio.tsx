@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ComponentProps } from "react"
 import { useSearchParams } from "react-router"
 import { login, useAuth } from "wasp/client/auth"
+import { getCreditBalance, useQuery } from "wasp/client/operations"
 
 import {
   PaymentPlanId,
@@ -90,12 +91,14 @@ function FeedState({
   title,
   dock,
   onDelete,
+  onRetry,
 }: {
   items: GalleryItem[]
   previewItems: GalleryItem[]
   title: string
   dock: DockProps
   onDelete: (item: GalleryItem) => void
+  onRetry: (item: GalleryItem) => void
 }) {
   const images = useMemo(() => heroImages(previewItems), [previewItems])
   const dockRef = useRef<HTMLDivElement>(null)
@@ -119,6 +122,7 @@ function FeedState({
           items={items}
           title={title}
           onDelete={onDelete}
+          onRetry={onRetry}
           emptyState={{
             images,
             title:
@@ -325,6 +329,23 @@ export function StudioTemplate({
       : galleryItems
 
   const generating = runs.running.length > 0
+  // Live balance: refetched every few seconds while a render runs (refunds can
+  // land from the background worker), on window focus, and right after every
+  // charge/refund action (Wasp invalidates queries that share the User entity).
+  const { data: liveBalance, refetch: refetchBalance } = useQuery(
+    getCreditBalance,
+    undefined,
+    {
+      enabled: Boolean(user),
+      refetchInterval: generating ? 3000 : 20000,
+      refetchOnWindowFocus: true,
+    }
+  )
+  const credits = liveBalance?.credits ?? user?.credits ?? 0
+  const runStatusKey = runs.records.map((r) => `${r.id}:${r.status}`).join("|")
+  useEffect(() => {
+    if (user) void refetchBalance()
+  }, [runStatusKey, user, refetchBalance])
   const canGenerate =
     prepared.plane !== null && (prompt.trim().length > 0 || media.length > 0)
   const missingRequiredInput =
@@ -368,9 +389,9 @@ export function StudioTemplate({
           totalDurationSec: Number(plane.settings.duration ?? 10),
           resolution: plane.settings.resolution,
         })
-        if (user.credits < seedancePlan.credits && !user.isAdmin) {
+        if (credits < seedancePlan.credits && !user.isAdmin) {
           setLocalError(
-            `Insufficient credits (${user.credits} available, ${seedancePlan.credits} needed). Subscribe or top up to continue.`
+            `Insufficient credits (${credits} available, ${seedancePlan.credits} needed). Subscribe or top up to continue.`
           )
           setView({ kind: "subscription" })
           return
@@ -412,9 +433,9 @@ export function StudioTemplate({
           ? segmentCredits(longPlan.segments[0]!.durationSec, res, variant)
           : longPlan.credits
         : creditCostForResolution(res, variant, durationSec)
-      if (user.credits < cost && !user.isAdmin) {
+      if (credits < cost && !user.isAdmin) {
         setLocalError(
-          `Insufficient credits (${user.credits} available, ${cost} needed). Subscribe or top up to continue.`
+          `Insufficient credits (${credits} available, ${cost} needed). Subscribe or top up to continue.`
         )
         setView({ kind: "subscription" })
         return
@@ -449,7 +470,7 @@ export function StudioTemplate({
         if (record && projectId) projectsStore.touch(projectId)
       })
     },
-    [generating, projectsStore, runs, user, view]
+    [credits, generating, projectsStore, runs, user, view]
   )
 
   const handleGenerate = useCallback(() => {
@@ -570,7 +591,7 @@ export function StudioTemplate({
             }}
             collapsed={collapsed}
             onCollapsedChange={setCollapsed}
-            credits={user?.credits ?? 0}
+            credits={credits}
             planName={planBadge}
           />
         ) : null}
@@ -595,7 +616,7 @@ export function StudioTemplate({
               runningRuns={runs.running}
               generating={generating}
               canceling={canceling}
-              userCredits={user?.credits ?? 0}
+              userCredits={credits}
               isGuestPreview={!user}
               guestRemainingFormatted={guestJourney.formattedRemaining}
               onForceExpireGuest={guestJourney.forceExpireNow}
@@ -605,6 +626,7 @@ export function StudioTemplate({
               onCancelGenerating={handleCancel}
               onApprovePreview={(id) => void runs.approvePreview(id)}
               onKeepPreview={(id) => void runs.keepPreview(id)}
+              onRetryRun={(id) => void runs.retry(id)}
               onOpenSubscriptions={() => setView({ kind: "subscription" })}
               onOpenAllGenerations={() => setView({ kind: "all" })}
             />
@@ -616,6 +638,7 @@ export function StudioTemplate({
               title={selectedProject?.name ?? "All Generations"}
               dock={dock}
               onDelete={(item) => runs.remove(item.runId)}
+              onRetry={(item) => void runs.retry(item.runId)}
             />
           )}
         </main>

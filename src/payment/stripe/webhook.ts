@@ -10,6 +10,7 @@ import { UnhandledWebhookEventError } from "../errors";
 import { getPaymentPlanIdByPaymentProcessorPlanId } from "../paymentProcessorPlans";
 import { PaymentPlanId, paymentPlans, SubscriptionStatus } from "../plans";
 import { processWebhookEventOnce } from "../processedWebhookEvent";
+import { grantData } from "../../credits/ledger";
 import { updateUserCredits, updateUserSubscription } from "../user";
 import {
   stripeInvoiceToPaymentRecord,
@@ -48,6 +49,7 @@ export const stripeWebhook: PaymentsWebhook = async (
           event,
           prismaUserDelegate,
           context.entities.Payment,
+          context.entities.ProcessedWebhookEvent,
         ),
     );
     return response.status(204).send();
@@ -94,6 +96,7 @@ async function handleStripeEvent(
   event: Stripe.Event,
   prismaUserDelegate: PrismaClient["user"],
   paymentDelegate: PrismaClient["payment"],
+  processedDelegate: PrismaClient["processedWebhookEvent"],
 ): Promise<void> {
   // If you'd like to handle more events, you can add more cases below.
   // When deploying your app, you configure your webhook in the Stripe dashboard
@@ -101,7 +104,12 @@ async function handleStripeEvent(
   // See: https://docs.opensaas.sh/guides/deploying/#setting-up-your-stripe-webhook
   switch (event.type) {
     case "invoice.paid":
-      await handleInvoicePaid(event, prismaUserDelegate, paymentDelegate);
+      await fulfillPaidInvoice(
+        event.data.object,
+        prismaUserDelegate,
+        paymentDelegate,
+        processedDelegate,
+      );
       break;
     case "customer.subscription.updated":
       await handleCustomerSubscriptionUpdated(event, prismaUserDelegate);
@@ -114,13 +122,32 @@ async function handleStripeEvent(
   }
 }
 
-async function handleInvoicePaid(
-  event: Stripe.InvoicePaidEvent,
+/**
+ * Grants what a paid invoice bought (credits or a plan), exactly once per
+ * invoice. Called by the `invoice.paid` webhook AND by `confirmCheckoutSession`
+ * when the buyer lands back on /checkout, so access never waits on the webhook.
+ * Both paths share the `invoice-fulfilled:<id>` key, so whichever runs first
+ * grants and the other is a no-op.
+ */
+export async function fulfillPaidInvoice(
+  invoice: Stripe.Invoice,
+  prismaUserDelegate: PrismaClient["user"],
+  paymentDelegate: PrismaClient["payment"],
+  processedDelegate: PrismaClient["processedWebhookEvent"],
+): Promise<void> {
+  if (!invoice.id) throw new Error("Invoice id is missing");
+  await processWebhookEventOnce(
+    { paymentProcessorEventId: `invoice-fulfilled:${invoice.id}`, eventType: "invoice.fulfilled" },
+    processedDelegate,
+    () => grantInvoice(invoice, prismaUserDelegate, paymentDelegate),
+  );
+}
+
+async function grantInvoice(
+  invoice: Stripe.Invoice,
   prismaUserDelegate: PrismaClient["user"],
   paymentDelegate: PrismaClient["payment"],
 ): Promise<void> {
-  const invoice = event.data.object;
-
   // Record the revenue first. The upsert is idempotent, so if granting credits
   // below fails and Stripe retries, we don't double count the payment.
   const paymentRecord = stripeInvoiceToPaymentRecord(invoice);
@@ -151,6 +178,7 @@ async function handleInvoicePaid(
             paymentPlans[paymentPlanId].effect.amount,
             invoicePaidAtDate,
           ),
+          invoiceId: invoice.id,
         },
         prismaUserDelegate,
       );
@@ -167,6 +195,7 @@ async function handleInvoicePaid(
           datePaid: invoicePaidAtDate,
           paymentPlanId,
           subscriptionStatus: SubscriptionStatus.Active,
+          invoiceId: invoice.id,
         },
         prismaUserDelegate,
       );
@@ -180,7 +209,11 @@ async function handleInvoicePaid(
         if (bonus > 0) {
           await prismaUserDelegate.update({
             where: { paymentProcessorUserId: customerId },
-            data: { credits: { increment: bonus } },
+            data: grantData(bonus, "bonus", {
+              refType: "invoice",
+              refId: invoice.id,
+              note: "Seedance Week launch bonus",
+            }),
           });
         }
       }

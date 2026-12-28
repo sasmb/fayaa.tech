@@ -158,8 +158,15 @@ function makeStore(durations: number[], overrides: Record<string, unknown> = {})
     },
     LongVideoJob: {
       findUnique: vi.fn(async () => ({ ...job })),
-      update: vi.fn(async ({ data }: any) => {
-        Object.assign(job, data);
+      update: vi.fn(async ({ where, data }: any) => {
+        // Mirrors Prisma: a non-matching `where` throws P2025, and a nested
+        // `user.update` runs in the same statement.
+        if (where && !matches(job, where)) {
+          throw Object.assign(new Error("Record not found"), { code: "P2025" });
+        }
+        const { user, ...rest } = data;
+        if (user?.update?.credits?.increment) refunds.push(user.update.credits.increment);
+        Object.assign(job, rest);
         return { ...job };
       }),
       updateMany: vi.fn(async ({ where, data }: any) => {

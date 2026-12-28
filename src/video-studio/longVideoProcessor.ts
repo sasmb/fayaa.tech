@@ -10,6 +10,8 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 
+import { isRecordNotFound, refundToOwner } from "../credits/ledger";
+import { customerFacingError } from "../credits/providerWalletText";
 import { MAX_FILE_SIZE_BYTES } from "../file-upload/validation";
 import {
   computeLongVideoSegments,
@@ -496,6 +498,7 @@ export interface LongVideoEntities {
   LongVideoSegment: {
     findMany: (args: any) => Promise<any[]>;
     update: (args: any) => Promise<any>;
+    updateMany?: (args: any) => Promise<{ count: number }>;
   };
 }
 
@@ -578,10 +581,40 @@ export async function failAndRefundLongVideoJob({
   activeRequestIds?: string[];
   platformClient?: Pick<LongVideoPlatformClient, "cancel">;
 }): Promise<void> {
+  errorMessage = customerFacingError(errorMessage);
   if (platformClient && activeRequestIds.length > 0) {
     await Promise.allSettled(
       activeRequestIds.map((rid) => platformClient.cancel(rid))
     );
+  }
+  // Close the job's other pieces so none is left looking "in progress".
+  await entities.LongVideoSegment.updateMany?.({
+    where: { jobId, status: { in: ["PENDING", "PROCESSING"] } },
+    data: { status: "SKIPPED" },
+  }).catch(() => {});
+
+  // Flip the refund flag and give the credits back in ONE statement: if the
+  // flag is already set (another worker refunded), nothing is refunded again,
+  // and a crash can never leave the flag set without the credits returned.
+  if (creditCost > 0) {
+    try {
+      await entities.LongVideoJob.update({
+        where: { id: jobId, creditsRefunded: false },
+        data: {
+          status: "FAILED",
+          error: errorMessage,
+          creditsRefunded: true,
+          ...refundToOwner(creditCost, {
+            refType: "long_video_job",
+            refId: jobId,
+            note: errorMessage,
+          }),
+        },
+      });
+      return;
+    } catch (err) {
+      if (!isRecordNotFound(err)) throw err;
+    }
   }
 
   await entities.LongVideoJob.update({
@@ -591,19 +624,6 @@ export async function failAndRefundLongVideoJob({
       error: errorMessage,
     },
   });
-
-  if (creditCost > 0) {
-    const refunded = await entities.LongVideoJob.updateMany({
-      where: { id: jobId, creditsRefunded: false },
-      data: { creditsRefunded: true },
-    });
-    if (refunded.count > 0) {
-      await entities.User.update({
-        where: { id: userId },
-        data: { credits: { increment: creditCost } },
-      });
-    }
-  }
 }
 
 /**

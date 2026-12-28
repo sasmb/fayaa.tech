@@ -5,6 +5,12 @@ export const MAX_CLIP_DURATION_SEC = 30;
 /** Longest clip Genjutsu Light renders in one request. Longer inputs come back cut at 15s. */
 export const LIGHT_MAX_CLIP_DURATION_SEC = 15;
 export const MIN_CLIP_DURATION_SEC = 4;
+/**
+ * Shortest piece we cut when splitting. Cutting exactly 4.0s produced a ~3.97s file
+ * (frame rounding) that Higgsfield rejected as "at least 4 seconds", so split pieces
+ * keep a one-second margin.
+ */
+export const MIN_SPLIT_PIECE_SEC = 5;
 
 export type GenjutsuVariant = "light" | "pro";
 
@@ -54,7 +60,7 @@ export function computeLongVideoSegments(
   trimStartSec = 0,
   maxClipSec: number = MAX_CLIP_DURATION_SEC
 ): LongVideoSegmentPlan[] {
-  const maxClip = Math.max(MIN_CLIP_DURATION_SEC * 2, maxClipSec);
+  const maxClip = Math.max(MIN_SPLIT_PIECE_SEC * 2, maxClipSec);
   if (!Number.isFinite(totalDurationSec) || totalDurationSec <= 0) {
     throw new Error("Video duration must be greater than 0 seconds.");
   }
@@ -83,14 +89,14 @@ export function computeLongVideoSegments(
     if (remaining <= 0) break;
 
     if (remaining <= maxClip) {
-      if (remaining < MIN_CLIP_DURATION_SEC && segments.length > 0) {
-        const deficit = Number((MIN_CLIP_DURATION_SEC - remaining).toFixed(2));
+      if (remaining < MIN_SPLIT_PIECE_SEC && segments.length > 0) {
+        const deficit = Number((MIN_SPLIT_PIECE_SEC - remaining).toFixed(2));
         const prev = segments[segments.length - 1]!;
         prev.durationSec = Number((prev.durationSec - deficit).toFixed(2));
         segments.push({
           index: segments.length,
           startSec: Number((startOffset + cursor - deficit).toFixed(2)),
-          durationSec: MIN_CLIP_DURATION_SEC,
+          durationSec: MIN_SPLIT_PIECE_SEC,
         });
       } else {
         segments.push({

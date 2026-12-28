@@ -38,6 +38,31 @@ model User {
   payments                  Payment[]
   mcpAuthorizationCodes     McpAuthorizationCode[]
   mcpTokens                 McpToken[]
+  creditTransactions        CreditTransaction[]
+}
+
+// Append-only ledger of every change to User.credits. Each row is written in the
+// same database statement as the balance change it describes (a nested write), so
+// the balance and the ledger cannot drift apart. `delta` is negative for charges.
+// reason: "render_charge" | "render_refund" | "purchase" | "subscription_grant" |
+//         "bonus" | "admin_adjust"
+model CreditTransaction {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  user                      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId                    String
+
+  delta                     Int
+  reason                    String
+  refType                   String?         // "video_task" | "long_video_job" | "invoice"
+  refId                     String?
+  // What the provider bills the platform for this render, in USD cents (before markup).
+  providerCostCents         Int?
+  note                      String?
+
+  @@index([userId, createdAt])
+  @@index([refType, refId])
 }
 
 // One row per successful charge from the payment processor (currently Stripe
@@ -158,6 +183,12 @@ model VideoTask {
   // actually taken from the user's balance (0 for admins). Null on older rows.
   creditCost         Int?
   creditsCharged     Int?
+  // Free automatic do-over: a render that fails at the provider is resubmitted once
+  // with the same request before it is refunded. `requestId` stays the id the client
+  // polls; `providerRequestId` is the provider's id for the current attempt.
+  attempts           Int       @default(1)
+  providerRequestId  String?
+  requestBody        Json?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

@@ -20,6 +20,8 @@ export interface UserGenerationsProps {
   loadingMore?: boolean
   onLoadMore?: () => void | Promise<unknown>
   onDelete?: (item: GalleryItem) => void
+  /** Failed tiles get a "Try again" button that re-runs the same render. */
+  onRetry?: (item: GalleryItem) => void
 }
 
 export function UserGenerations(props: UserGenerationsProps) {

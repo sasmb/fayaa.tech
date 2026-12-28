@@ -5,6 +5,9 @@ import { defaultLongVideoMediaOps, syncLongVideoJob } from "./longVideoProcessor
 import { createMuapiClient, warnOnLowMuapiBalance } from "./muapi";
 import { SEEDANCE_VARIANT } from "./seedancePlanning";
 import { syncSeedanceJob } from "./seedanceProcessor";
+import { recordProviderWalletEmpty } from "../credits/providerWallet";
+import { PROVIDER_WALLET_USER_MESSAGE } from "../credits/providerWalletText";
+import { serverResubmitter, walletHooks } from "./operations";
 import { syncVideoTaskStatus } from "./taskSync";
 
 /**
@@ -29,31 +32,32 @@ export const checkVideoTasksJob: CheckVideoTasksJob<never, void> = async (
       take: 25,
     });
 
-    if (processingTasks.length === 0) {
-      return;
-    }
-
-    console.log(
-      `[checkVideoTasksJob] Polling ${processingTasks.length} in-progress video task(s)...`
-    );
-
-    const results = await Promise.allSettled(
-      processingTasks.map((task) =>
-        syncVideoTaskStatus(task, context.entities)
-      )
-    );
-
-    const completed = results.filter(
-      (r) => r.status === "fulfilled" && r.value.status === "COMPLETED"
-    ).length;
-    const failed = results.filter(
-      (r) => r.status === "fulfilled" && r.value.status === "FAILED"
-    ).length;
-
-    if (completed > 0 || failed > 0) {
+    // No early return here: long videos must still be polled (and refunded on
+    // failure) when no single render is in flight.
+    if (processingTasks.length > 0) {
       console.log(
-        `[checkVideoTasksJob] Batch results: ${completed} completed, ${failed} failed.`
+        `[checkVideoTasksJob] Polling ${processingTasks.length} in-progress video task(s)...`
       );
+
+      const resubmit = serverResubmitter();
+      const results = await Promise.allSettled(
+        processingTasks.map((task) =>
+          syncVideoTaskStatus(task, context.entities, resubmit, walletHooks(context.entities))
+        )
+      );
+
+      const completed = results.filter(
+        (r) => r.status === "fulfilled" && r.value.status === "COMPLETED"
+      ).length;
+      const failed = results.filter(
+        (r) => r.status === "fulfilled" && r.value.status === "FAILED"
+      ).length;
+
+      if (completed > 0 || failed > 0) {
+        console.log(
+          `[checkVideoTasksJob] Batch results: ${completed} completed, ${failed} failed.`
+        );
+      }
     }
 
     const activeLongJobs = await context.entities.LongVideoJob.findMany({
@@ -99,6 +103,23 @@ export const checkVideoTasksJob: CheckVideoTasksJob<never, void> = async (
         seedanceJobs.map((job) =>
           syncSeedanceJob({ job, entities: context.entities, muapi, mediaOps })
         )
+      );
+    }
+
+    // A long video that just failed because the owner's provider wallet is empty
+    // trips the same breaker and admin alert as a single render.
+    const walletFailure = await context.entities.LongVideoJob.findFirst({
+      where: {
+        status: "FAILED",
+        error: PROVIDER_WALLET_USER_MESSAGE,
+        updatedAt: { gt: new Date(Date.now() - 2 * 60 * 1000) },
+      },
+      select: { id: true },
+    });
+    if (walletFailure) {
+      await recordProviderWalletEmpty(
+        context.entities.Logs,
+        `Long video ${walletFailure.id} failed: provider credit balance too low`
       );
     }
   } catch (error) {

@@ -7,7 +7,7 @@ import type {
   MouseEventHandler,
   ReactNode,
 } from "react"
-import { EllipsisVertical, Loader2, type LucideIcon } from "lucide-react"
+import { EllipsisVertical, Loader2, RotateCcw, type LucideIcon } from "lucide-react"
 
 import {
   DropdownMenu,
@@ -46,6 +46,8 @@ export interface GenerationCardProps {
   /** Extra progress shown along the bottom while generating (e.g. long-video pieces). */
   generatingDetail?: ReactNode
   failureLabel?: ReactNode
+  /** Failed tiles only: shows a "Try again" button that re-runs the same render. */
+  onRetry?: () => void
   children?: ReactNode
   className?: string
   style?: CSSProperties
@@ -62,6 +64,7 @@ export function GenerationCard({
   generatingLabel = "Generating",
   generatingDetail,
   failureLabel = "The generation did not produce previewable media.",
+  onRetry,
   className,
   children,
   ...props
@@ -121,6 +124,19 @@ export function GenerationCard({
             Generation unavailable
           </span>
           <span className="text-xs text-muted-foreground">{failureLabel}</span>
+          {onRetry ? (
+            <button
+              type="button"
+              className="pointer-events-auto mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={(event) => {
+                event.stopPropagation()
+                onRetry()
+              }}
+            >
+              <RotateCcw className="size-3.5" />
+              Try again
+            </button>
+          ) : null}
         </span>
       ) : null}
       {children}
@@ -220,6 +236,7 @@ export interface GenerationTileProps {
   onMouseLeave?: MouseEventHandler<HTMLDivElement>
   onFocus?: FocusEventHandler<HTMLButtonElement>
   onBlur?: FocusEventHandler<HTMLButtonElement>
+  onRetry?: () => void
 }
 
 export function GenerationTile({
@@ -232,6 +249,7 @@ export function GenerationTile({
   generatingLabel = "Generating",
   generatingDetail,
   failureLabel,
+  onRetry,
   actions,
   children,
   openable,
@@ -250,6 +268,7 @@ export function GenerationTile({
         generatingLabel={generatingLabel}
         generatingDetail={generatingDetail}
         failureLabel={failureLabel}
+        onRetry={state === "failed" ? onRetry : undefined}
         className={className}
         style={style}
       />

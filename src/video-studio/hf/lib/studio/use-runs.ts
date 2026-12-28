@@ -12,6 +12,8 @@ import {
   getGenerationStatuses,
   getLongVideoStatus,
   listLongVideoJobs,
+  retryGeneration,
+  retryLongVideo,
   submitGeneration,
   submitLongVideo,
   submitSeedance,
@@ -526,6 +528,62 @@ export function useRuns(userId?: string | null) {
     setRecords((current) => current.filter((r) => r.id !== id))
   }, [])
 
+  /** "Try again" on a failed run: same settings and inputs, replaces the failed card. */
+  const retry = useCallback(
+    async (id: string): Promise<RunRecord | null> => {
+      const old = records.find((r) => r.id === id)
+      if (!old || old.status !== "failed") return null
+      setError(null)
+      try {
+        let record: RunRecord
+        if (old.longVideoJobId) {
+          const job = await retryLongVideo(old.longVideoJobId)
+          const key = `long-${job.id}`
+          record = {
+            ...old,
+            id: key,
+            requestId: key,
+            longVideoJobId: job.id,
+            longVideoProgressLabel: formatLongVideoProgressLabel({
+              status: job.status,
+              segmentCount: job.segmentCount,
+              completedCount: 0,
+              ...(old.modelId === "seedance" ? { variant: SEEDANCE_VARIANT } : {}),
+            }),
+            segmentCount: job.segmentCount,
+            completedCount: 0,
+            pieces: undefined,
+            awaitingApproval: undefined,
+            status: "running",
+            error: undefined,
+            urls: [],
+            createdAt: Date.now(),
+          }
+          setRecords((current) => [record, ...current.filter((r) => r.id !== id)])
+          watchLongJob(record.id, job.id)
+        } else {
+          const queued = await retryGeneration(old.requestId)
+          record = {
+            ...old,
+            id: queued.requestId,
+            requestId: queued.requestId,
+            status: "running",
+            error: undefined,
+            urls: [],
+            createdAt: Date.now(),
+          }
+          setRecords((current) => [record, ...current.filter((r) => r.id !== id)])
+          watch(record)
+        }
+        return record
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : String(caught))
+        return null
+      }
+    },
+    [records, watch, watchLongJob]
+  )
+
   const running = records.filter((r) => r.status === "running")
 
   return {
@@ -538,6 +596,7 @@ export function useRuns(userId?: string | null) {
     submitSeedance: submitSeedanceRun,
     cancel,
     approvePreview,
+    retry,
     keepPreview,
     remove,
     setError,
