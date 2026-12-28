@@ -1,6 +1,7 @@
 import { type PrismaClient } from "@prisma/client";
 import type { Stripe } from "stripe";
 import { getPaymentPlanIdByPaymentProcessorPlanId } from "../paymentProcessorPlans";
+import { recordPayment } from "../paymentLedger";
 import { type PaymentPlanId, paymentPlans } from "../plans";
 
 export interface StripePaymentRecord {
@@ -71,37 +72,15 @@ function resolvePlanId(invoice: Stripe.Invoice): PaymentPlanId | null {
   }
 }
 
-/**
- * Idempotently stores a payment, linking it to the user that owns the Stripe
- * customer when we know them. Safe to call from webhooks and backfills.
- */
-export async function upsertStripePayment(
+/** Stores a Stripe payment in the shared, provider-agnostic ledger. */
+export function upsertStripePayment(
   record: StripePaymentRecord,
   paymentDelegate: PrismaClient["payment"],
   userDelegate: PrismaClient["user"],
 ): Promise<void> {
-  const user = record.paymentProcessorUserId
-    ? await userDelegate.findUnique({
-        where: { paymentProcessorUserId: record.paymentProcessorUserId },
-        select: { id: true },
-      })
-    : null;
-
-  const data = {
-    provider: "stripe",
-    paymentProcessorUserId: record.paymentProcessorUserId,
-    planId: record.planId,
-    kind: record.kind,
-    amountCents: record.amountCents,
-    currency: record.currency,
-    creditsGranted: record.creditsGranted,
-    paidAt: record.paidAt,
-    userId: user?.id ?? null,
-  };
-
-  await paymentDelegate.upsert({
-    where: { externalId: record.externalId },
-    create: { externalId: record.externalId, ...data },
-    update: data,
-  });
+  return recordPayment(
+    { provider: "stripe", ...record },
+    paymentDelegate,
+    userDelegate,
+  );
 }

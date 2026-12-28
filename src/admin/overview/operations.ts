@@ -42,6 +42,7 @@ export const getAdminOverview: GetAdminOverview<void, AdminOverview> = async (
       select: {
         id: true,
         userId: true,
+        provider: true,
         amountCents: true,
         currency: true,
         paidAt: true,

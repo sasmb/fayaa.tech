@@ -124,7 +124,7 @@ export function Sidebar({ sidebarOpen, setSidebarOpen }: SidebarProps) {
                 }
               >
                 <LayoutDashboard />
-                Overview
+                Founder's console
               </NavLink>
 
               <li>

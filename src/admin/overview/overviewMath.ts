@@ -8,6 +8,12 @@ import {
 } from "../../video-studio/seedancePlanning";
 import { creditCostForResolution } from "../../video-studio/taskSync";
 import { formatMoney } from "./format";
+import {
+  buildProviderRevenue,
+  buildSubscriptionSummary,
+  type ProviderRevenue,
+  type SubscriptionSummary,
+} from "./subscriptionsMath";
 
 export { CREDITS_PER_USD, PRICE_MARKUP } from "../../video-studio/pricing";
 
@@ -27,6 +33,7 @@ export type OverviewUserInput = {
 export type OverviewPaymentInput = {
   id: string;
   userId: string | null;
+  provider: string;
   amountCents: number;
   currency: string;
   paidAt: Date;
@@ -68,6 +75,7 @@ export type OverviewInput = {
 
 export type OverviewTotals = {
   users: number;
+  newUsersToday: number;
   newUsers7d: number;
   newUsers30d: number;
   payingUsers: number;
@@ -135,6 +143,8 @@ export type AdminOverview = {
   daily: OverviewDay[];
   users: OverviewUserRow[];
   activity: OverviewActivity[];
+  subscriptions: SubscriptionSummary;
+  revenueByProvider: ProviderRevenue[];
 }
 
 /** Statuses where the provider has (or will have) billed us for the render. */
@@ -259,6 +269,7 @@ export function buildAdminOverview(
 
   const totals: OverviewTotals = {
     users: input.users.length,
+    newUsersToday: 0,
     newUsers7d: 0,
     newUsers30d: 0,
     payingUsers: 0,
@@ -279,6 +290,7 @@ export function buildAdminOverview(
 
   for (const u of input.users) {
     const t = u.createdAt.getTime();
+    if (t >= todayStart) totals.newUsersToday++;
     if (t >= since7) totals.newUsers7d++;
     if (t >= since30) totals.newUsers30d++;
     totals.creditsOutstanding += Math.max(0, u.credits);
@@ -383,7 +395,7 @@ export function buildAdminOverview(
       userId: p.userId,
       userLabel: labelFor(p.userId),
       title: p.kind === "credits" ? "Bought credits" : "Paid subscription",
-      detail: [formatMoney(p.amountCents, p.currency), p.planId]
+      detail: [formatMoney(p.amountCents, p.currency), p.planId, p.provider]
         .filter(Boolean)
         .join(" · "),
       status: null,
@@ -421,5 +433,12 @@ export function buildAdminOverview(
     daily,
     users: userRows,
     activity: activity.slice(0, activityLimit),
+    subscriptions: buildSubscriptionSummary(
+      input.users,
+      input.payments,
+      input.now,
+      currency,
+    ),
+    revenueByProvider: buildProviderRevenue(input.payments, input.now),
   };
 }

@@ -33,6 +33,7 @@ function input(): OverviewInput {
       {
         id: "p1",
         userId: "u1",
+        provider: "stripe",
         amountCents: 1500,
         currency: "usd",
         paidAt: daysAgo(10),
@@ -42,6 +43,7 @@ function input(): OverviewInput {
       {
         id: "p2",
         userId: "u1",
+        provider: "stripe",
         amountCents: 900,
         currency: "usd",
         paidAt: daysAgo(45),
