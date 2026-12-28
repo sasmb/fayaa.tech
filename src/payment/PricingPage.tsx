@@ -1,3 +1,4 @@
+import { getCheckoutPricing, useQuery } from "wasp/client/operations";
 import { useDarkSurface } from "../client/design";
 import { MarketingFooter } from "../landing-page/components/marketing/MarketingFooter";
 import {
@@ -56,7 +57,8 @@ export const paymentPlanCards: Partial<Record<PaymentPlanId, PaymentPlanCard>> =
 
 export function PricingPage() {
   useDarkSurface();
-  const offers = getVisiblePricingOffers();
+  const { data: pricing } = useQuery(getCheckoutPricing);
+  const offers = getVisiblePricingOffers(pricing);
 
   return (
     <div className="min-h-dvh bg-fy-ink text-fy-text antialiased">

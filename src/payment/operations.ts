@@ -116,6 +116,7 @@ export const generateCheckoutSession: GenerateCheckoutSession<
 
     return { ...session, paymentProcessorId: paymentProcessor.id };
   } catch (error: any) {
+    if (error instanceof HttpError) throw error;
     const errorMsg = error?.message || String(error);
 
     // If Paddle returns "Checkouts aren't enabled for this account" due to pending KYC/onboarding verification

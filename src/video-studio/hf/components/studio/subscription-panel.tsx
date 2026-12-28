@@ -21,12 +21,20 @@ import {
 import { login, useAuth } from "wasp/client/auth"
 import {
   generateCheckoutSession,
+  getCheckoutPricing,
   getCustomerPortalUrl,
   useQuery,
 } from "wasp/client/operations"
 import { routes } from "wasp/client/router"
 
-import { paymentProcessorClient } from "../../../../payment/paymentProcessorClient"
+import { getPaymentProcessorClient } from "../../../../payment/paymentProcessorClient"
+import {
+  USD_PRICING,
+  formatLocalPrice,
+  formatPricePer100Credits,
+  localPrice,
+  type CheckoutPricing,
+} from "../../../../payment/prices"
 import { estimateSeedancePlan } from "../../../seedancePlanning"
 import { SeedanceLaunchBanner } from "../../../../marketing/SeedanceLaunchBanner"
 import { creditCostForResolution } from "../../../taskSync"
@@ -53,8 +61,8 @@ interface FixedCreditPack {
   id: string
   planId: PaymentPlanId
   credits: number
-  price: string
-  per100Rate: string
+  /** List price in US dollars. */
+  usd: number
   highlighted?: boolean
 }
 
@@ -63,47 +71,44 @@ const FIXED_CREDIT_PACKS: FixedCreditPack[] = [
     id: "pack-studio",
     planId: PaymentPlanId.CreditsStudio,
     credits: 2670,
-    price: "$89",
-    per100Rate: "$3.33 / 100 credits",
+    usd: 89,
     highlighted: true,
   },
   {
     id: "pack-creator",
     planId: PaymentPlanId.CreditsCreator,
     credits: 1170,
-    price: "$39",
-    per100Rate: "$3.33 / 100 credits",
+    usd: 39,
   },
   {
     id: "pack-starter",
     planId: PaymentPlanId.CreditsStarter,
     credits: 360,
-    price: "$12",
-    per100Rate: "$3.33 / 100 credits",
+    usd: 12,
   },
 ]
 
 /** Schema prices mirror the pricing page's default visible selections. */
-export function getVisiblePricingOffers() {
+export function getVisiblePricingOffers(pricing: CheckoutPricing = USD_PRICING) {
   const plusMonthlyEquivalent = 39
   const ultraMonthlyEquivalent = ULTRA.yearlyMonthlyPrice
   return [
     {
       name: "FAYAA Plus (Annual)",
-      price: plusMonthlyEquivalent * 12,
-      priceCurrency: "USD",
+      price: localPrice(plusMonthlyEquivalent, pricing) * 12,
+      priceCurrency: pricing.currency,
       billingDuration: "P1Y",
     },
     {
       name: "FAYAA Ultra (Annual)",
-      price: ultraMonthlyEquivalent * 12,
-      priceCurrency: "USD",
+      price: localPrice(ultraMonthlyEquivalent, pricing) * 12,
+      priceCurrency: pricing.currency,
       billingDuration: "P1Y",
     },
     ...FIXED_CREDIT_PACKS.map((pack) => ({
       name: `${pack.credits.toLocaleString("en-US")} Credit Pack`,
-      price: Number(pack.price.replace(/[^0-9.]/g, "")),
-      priceCurrency: "USD",
+      price: localPrice(pack.usd, pricing),
+      priceCurrency: pricing.currency,
     })),
   ]
 }
@@ -149,7 +154,7 @@ interface FaqItem {
   a: string
 }
 
-const FAQ_ITEMS: FaqItem[] = [
+const getFaqItems = (pricing: CheckoutPricing): FaqItem[] => [
   {
     q: "How do credits work?",
     a: `Every generation uses credits based on the model, resolution and length, and the exact cost shows before you generate. A 5-second Genjutsu Light video costs ${LIGHT_720_5S} credits at 720p, a 5-second Genjutsu Pro video costs ${PRO_720_5S} credits at 720p, and a 10-second Seedance 2.5 video costs ${SEEDANCE_720_10S} credits at 720p. Failed renders are refunded automatically. Plan credits refresh every billing cycle, and top-up credits stay on your balance.`,
@@ -168,7 +173,7 @@ const FAQ_ITEMS: FaqItem[] = [
   },
   {
     q: "How can I purchase extra credits?",
-    a: "Select any instant credit pack under 'Credit top-ups' ($12 for 360 credits, $39 for 1,170 credits, or $89 for 2,670 credits). Credits are instantly credited to your account at checkout and never expire.",
+    a: `Select any instant credit pack under 'Credit top-ups' (${formatLocalPrice(12, pricing)} for 360 credits, ${formatLocalPrice(39, pricing)} for 1,170 credits, or ${formatLocalPrice(89, pricing)} for 2,670 credits). Credits are instantly credited to your account at checkout and never expire.`,
   },
   {
     q: "What motion transfer models does FAYAA provide?",
@@ -209,6 +214,9 @@ export function StudioSubscriptionPanel({
     kind: "success" | "error"
     text: string
   } | null>(null)
+
+  // Dollars until the server says which currency checkout charges in.
+  const { data: pricing = USD_PRICING } = useQuery(getCheckoutPricing)
 
   const isUserSubscribed =
     !!user &&
@@ -267,13 +275,9 @@ export function StudioSubscriptionPanel({
         return
       }
 
-      if (session.paymentProcessorId !== paymentProcessorClient.id) {
-        throw new Error(
-          `Payment processor mismatch (${session.paymentProcessorId} vs ${paymentProcessorClient.id}).`
-        )
-      }
-
-      await paymentProcessorClient.openCheckout(session)
+      await getPaymentProcessorClient(session.paymentProcessorId).openCheckout(
+        session
+      )
       if (session.kind === "inPage") {
         setBusyActionId(null)
       }
@@ -660,7 +664,7 @@ export function StudioSubscriptionPanel({
 
                   <div className="mt-6 flex items-baseline gap-2">
                     <span className="text-4xl font-extrabold tracking-tight text-white">
-                      ${plusMonthlyDisplay}
+                      {formatLocalPrice(plusMonthlyDisplay, pricing)}
                     </span>
                     <span className="text-xs text-zinc-400">
                       {annualBilling ? "/mo billed yearly" : "/mo billed monthly"}
@@ -797,7 +801,7 @@ export function StudioSubscriptionPanel({
 
                   <div className="mt-6 flex items-baseline gap-2">
                     <span className="text-4xl font-extrabold tracking-tight text-white">
-                      ${ultraMonthlyDisplay}
+                      {formatLocalPrice(ultraMonthlyDisplay, pricing)}
                     </span>
                     <span className="text-xs text-white/80">
                       {annualBilling ? "/mo billed yearly" : "/mo billed monthly"}
@@ -949,7 +953,7 @@ export function StudioSubscriptionPanel({
                 Credit top-ups
               </h2>
               <p className="mt-1.5 text-xs text-zinc-400">
-                One-time packs at $3.33 per 100 credits, added to your balance right away
+                One-time packs at {formatPricePer100Credits(pricing)} per 100 credits, added to your balance right away
               </p>
             </div>
             <div className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
@@ -958,7 +962,7 @@ export function StudioSubscriptionPanel({
             </div>
           </div>
 
-          {/* 3 Instant Credit Top-Up Cards (Live in Paddle) */}
+          {/* 3 Instant Credit Top-Up Cards */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {FIXED_CREDIT_PACKS.map((pack) => {
               const isBusy = busyActionId === pack.id
@@ -987,11 +991,11 @@ export function StudioSubscriptionPanel({
                     <div>
                       <div className="flex items-baseline gap-1.5">
                         <span className="text-lg font-extrabold text-white">
-                          {pack.price}
+                          {formatLocalPrice(pack.usd, pricing)}
                         </span>
                       </div>
                       <span className="text-[11px] text-zinc-500">
-                        {pack.per100Rate}
+                        {formatPricePer100Credits(pricing)} / 100 credits
                       </span>
                     </div>
 
@@ -1003,7 +1007,7 @@ export function StudioSubscriptionPanel({
                           actionKey: pack.id,
                           planId: pack.planId,
                           creditsDelta: pack.credits,
-                          label: `${pack.credits.toLocaleString("en-US")} Credit Pack (${pack.price})`,
+                          label: `${pack.credits.toLocaleString("en-US")} Credit Pack (${formatLocalPrice(pack.usd, pricing)})`,
                         })
                       }
                       className={cn(
@@ -1122,7 +1126,7 @@ export function StudioSubscriptionPanel({
                         </span>
                       </div>
                       <span className="mt-2 text-xs font-semibold text-zinc-200">
-                        ${plusMonthlyDisplay}/month
+                        {formatLocalPrice(plusMonthlyDisplay, pricing)}/month
                       </span>
                       <span className="text-[11px] font-normal text-zinc-500">
                         {annualBilling ? "Billed annually" : "Billed monthly"}
@@ -1174,7 +1178,7 @@ export function StudioSubscriptionPanel({
                         </span>
                       </div>
                       <span className="mt-2 text-xs font-semibold text-zinc-200">
-                        ${ultraMonthlyDisplay}/month
+                        {formatLocalPrice(ultraMonthlyDisplay, pricing)}/month
                       </span>
                       <span className="text-[11px] font-normal text-zinc-500">
                         {annualBilling ? "Billed annually" : "Billed monthly"}
@@ -1399,7 +1403,7 @@ export function StudioSubscriptionPanel({
           </h2>
 
           <div className="flex w-full flex-col gap-2.5">
-            {FAQ_ITEMS.map((item, idx) => {
+            {getFaqItems(pricing).map((item, idx) => {
               const isOpen = openFaqIdx === idx
               return (
                 <div

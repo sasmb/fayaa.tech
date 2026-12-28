@@ -36,6 +36,7 @@ model User {
   videoTasks                VideoTask[]
   longVideoJobs             LongVideoJob[]
   payments                  Payment[]
+  flutterwaveCheckouts      FlutterwaveCheckout[]
   mcpAuthorizationCodes     McpAuthorizationCode[]
   mcpTokens                 McpToken[]
 }
@@ -62,6 +63,28 @@ model Payment {
 
   @@index([userId])
   @@index([paidAt])
+}
+
+// One row per Flutterwave checkout we open. It holds what we expect to be paid, so
+// a payment is only honoured when the amount and currency match. Subscription rows
+// also identify later renewals (same customer email and Flutterwave plan).
+model FlutterwaveCheckout {
+  id                        String          @id @default(uuid())
+  createdAt                 DateTime        @default(now())
+
+  user                      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId                    String
+
+  txRef                     String          @unique // our reference, sent as `tx_ref`
+  planId                    String                  // PaymentPlanId
+  amount                    Int                     // whole currency units, e.g. 58500 for NGN 58,500
+  currency                  String                  // "NGN" | "USD"
+  customerEmail             String                  // lower-case; Flutterwave ties subscriptions to it
+  flutterwavePlanId         Int?                    // set for subscriptions
+  paidAt                    DateTime?               // first successful payment
+
+  @@index([userId])
+  @@index([customerEmail])
 }
 
 model ProcessedWebhookEvent {
