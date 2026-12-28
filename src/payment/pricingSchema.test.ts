@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildPricingOfferCatalog } from "./pricingSchema";
 
 describe("pricing schema", () => {
-  it("produces paid Stripe plan and credit offers with canonical pricing URL", () => {
+  it("produces paid plan and credit offers with canonical pricing URL", () => {
     const catalog = buildPricingOfferCatalog([
       {
         name: "FAYAA Plus",
@@ -26,6 +26,6 @@ describe("pricing schema", () => {
     expect(catalog.itemListElement.every((offer) => offer.price > 0)).toBe(
       true,
     );
-    expect(catalog.description).toContain("Stripe");
+    expect(catalog.description).toContain("secure online checkout");
   });
 });

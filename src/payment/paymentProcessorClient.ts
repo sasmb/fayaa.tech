@@ -1,4 +1,5 @@
 import type { CheckoutSession, PaymentProcessorId } from "./paymentProcessor";
+import { flutterwavePaymentProcessorClient } from "./flutterwave/paymentProcessorClient";
 import { paddlePaymentProcessorClient } from "./paddle/paymentProcessorClient";
 import { stripePaymentProcessorClient } from "./stripe/paymentProcessorClient";
 
@@ -11,13 +12,17 @@ export interface PaymentProcessorClient {
   openCheckout: (session: CheckoutSession) => Promise<void>;
 }
 
-/**
- * Choose the same payment processor as in `src/payment/paymentProcessor.ts`.
- */
-export const paymentProcessorClient: PaymentProcessorClient =
-  stripePaymentProcessorClient;
-// export const paymentProcessorClient: PaymentProcessorClient = lemonSqueezyPaymentProcessorClient;
-// export const paymentProcessorClient: PaymentProcessorClient = polarPaymentProcessorClient;
-// export const paymentProcessorClient: PaymentProcessorClient =
-//   paddlePaymentProcessorClient;
-export { paddlePaymentProcessorClient, stripePaymentProcessorClient };
+const clients: PaymentProcessorClient[] = [
+  stripePaymentProcessorClient,
+  flutterwavePaymentProcessorClient,
+  paddlePaymentProcessorClient,
+];
+
+/** The client for the processor that created the checkout session (the server picks it). */
+export function getPaymentProcessorClient(
+  id: PaymentProcessorId,
+): PaymentProcessorClient {
+  const client = clients.find((c) => c.id === id);
+  if (!client) throw new Error(`Unsupported payment provider: ${id}`);
+  return client;
+}

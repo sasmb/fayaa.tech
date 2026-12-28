@@ -4,6 +4,8 @@ import {
   updateCurrentUserProfile,
   getUserVideoTasks,
   getCustomerPortalUrl,
+  getFlutterwaveSubscription,
+  cancelFlutterwaveSubscription,
   useQuery,
 } from "wasp/client/operations";
 import { routes } from "wasp/client/router";
@@ -47,6 +49,24 @@ export function AccountPage({ user }: AccountPageProps) {
   // Real data: tasks and customer portal
   const { data: videoTasks, isLoading: isTasksLoading } = useQuery(getUserVideoTasks);
   const { data: customerPortalUrl } = useQuery(getCustomerPortalUrl);
+  const { data: flutterwaveSubscription } = useQuery(getFlutterwaveSubscription);
+  const [cancelStep, setCancelStep] = useState<"idle" | "confirm" | "busy">("idle");
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  const handleCancelPlan = async () => {
+    if (cancelStep !== "confirm") {
+      setCancelStep("confirm");
+      return;
+    }
+    setCancelStep("busy");
+    setCancelError(null);
+    try {
+      await cancelFlutterwaveSubscription();
+    } catch (err) {
+      setCancelError(err instanceof Error ? err.message : "Could not cancel the plan.");
+    }
+    setCancelStep("idle");
+  };
 
   // Filter state for video tasks
   const [taskFilter, setTaskFilter] = useState<"all" | "completed" | "processing">("all");
@@ -380,6 +400,29 @@ export function AccountPage({ user }: AccountPageProps) {
                   <CreditCard className="w-3.5 h-3.5" />
                   <span>Manage Billing & Invoices</span>
                 </a>
+              ) : null}
+
+              {flutterwaveSubscription?.canCancel ? (
+                <button
+                  type="button"
+                  disabled={cancelStep === "busy"}
+                  onClick={() => void handleCancelPlan()}
+                  className="w-full bg-fy-surface-2 hover:bg-fy-surface-3 border border-[#292936] text-fy-muted hover:text-white text-xs font-medium py-1.5 px-3 rounded-xl flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>
+                    {cancelStep === "busy"
+                      ? "Cancelling…"
+                      : cancelStep === "confirm"
+                        ? "Click again to cancel (you keep your credits)"
+                        : "Cancel plan"}
+                  </span>
+                </button>
+              ) : null}
+              {cancelError ? (
+                <p role="alert" className="text-[11px] text-red-300">
+                  {cancelError}
+                </p>
               ) : null}
             </div>
           </div>

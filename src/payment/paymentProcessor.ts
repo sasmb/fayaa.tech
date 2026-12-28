@@ -1,8 +1,10 @@
 import { PrismaClient } from "@prisma/client";
+import { env } from "wasp/server";
 import { User } from "wasp/entities";
 import type { MiddlewareConfigFn } from "wasp/server";
 import type { PaymentsWebhook } from "wasp/server/api";
 import type { PaymentPlan } from "./plans";
+import { flutterwavePaymentProcessor } from "./flutterwave/paymentProcessor";
 import { paddlePaymentProcessor } from "./paddle/paymentProcessor";
 import { stripePaymentProcessor } from "./stripe/paymentProcessor";
 
@@ -26,7 +28,7 @@ export type CheckoutSession =
   | { kind: "redirect"; id: string; url: string }
   | { kind: "inPage"; id: string; customerId?: string };
 
-export type PaymentProcessorId = "stripe" | "lemonsqueezy" | "polar" | "paddle";
+export type PaymentProcessorId = "stripe" | "lemonsqueezy" | "polar" | "paddle" | "flutterwave";
 
 export interface PaymentProcessor {
   id: PaymentProcessorId;
@@ -42,13 +44,12 @@ export interface PaymentProcessor {
 }
 
 /**
- * Choose which payment processor you'd like to use, then delete the
- * other payment processor code that you're not using  from `/src/payment`
- *
- * Make sure to choose the same payment processor in `src/payment/paymentProcessorClient.ts`.
+ * The processor that takes new purchases, chosen with the PAYMENT_PROVIDER env
+ * var. Webhooks from every provider keep working whichever one is active, so
+ * existing Stripe subscriptions still renew after a switch to Flutterwave.
  */
-export const paymentProcessor: PaymentProcessor = stripePaymentProcessor;
-// export const paymentProcessor: PaymentProcessor = lemonSqueezyPaymentProcessor;
-// export const paymentProcessor: PaymentProcessor = polarPaymentProcessor;
-// export const paymentProcessor: PaymentProcessor = paddlePaymentProcessor;
+export const paymentProcessor: PaymentProcessor =
+  env.PAYMENT_PROVIDER === "flutterwave"
+    ? flutterwavePaymentProcessor
+    : stripePaymentProcessor;
 export { paddlePaymentProcessor, stripePaymentProcessor };

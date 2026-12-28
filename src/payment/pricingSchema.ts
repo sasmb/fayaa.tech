@@ -11,7 +11,7 @@ export function buildPricingOfferCatalog(offers: PricingOffer[]) {
     "@type": "OfferCatalog",
     name: "FAYAA Plans and Credits",
     description:
-      "FAYAA subscriptions and credit packs are available through Stripe checkout.",
+      "FAYAA subscriptions and credit packs are available through secure online checkout.",
     url: "https://fayaa.tech/pricing",
     itemListElement: offers.map((offer) => ({
       "@type": "Offer",
